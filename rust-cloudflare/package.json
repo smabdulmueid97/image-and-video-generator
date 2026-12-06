@@ -1,0 +1,1 @@
+{"description":"Light image and video generator: Rust Cloudflare Worker API with a static browser frontend.","devDependencies":{"wrangler":"^4.0.0"},"name":"image-video-generator","private":true,"scripts":{"check":"cargo check --target wasm32-unknown-unknown","deploy":"wrangler deploy","dev":"wrangler dev","test":"cargo test"},"version":"0.1.0"}
