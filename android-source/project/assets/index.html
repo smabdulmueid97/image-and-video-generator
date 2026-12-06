@@ -1,0 +1,2209 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <link rel="icon" href="data:," />
+    <title>Image and Video Generator</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #131314;
+        --surface: #1e1f20;
+        --surface-2: #282a2c;
+        --surface-3: #333537;
+        --ink: #e3e3e3;
+        --ink-2: #c4c7c5;
+        --ink-3: #9aa0a6;
+        --line: #333537;
+        --accent: #a8c7fa;
+        --accent-ink: #041e49;
+        --accent-soft: #004a77;
+        --danger: #f2b8b5;
+        --warn: #f0b27a;
+        --ok: #5fd3b3;
+        --bar-track: #333537;
+        --shadow: 0 1px 6px rgba(0, 0, 0, .5);
+      }
+      * { box-sizing: border-box; }
+      html { -webkit-text-size-adjust: 100%; }
+      body {
+        margin: 0; background: var(--bg); color: var(--ink);
+        font-family: "Google Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        font-size: 15.5px; line-height: 1.5;
+        height: 100dvh; display: flex; flex-direction: column;
+      }
+      .mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+      .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+      .filehidden { display: none; }
+      [hidden] { display: none !important; }
+      button { font: inherit; }
+      svg { flex: none; }
+
+      /* ---------- top bar ---------- */
+      .topbar {
+        flex: none; display: flex; align-items: center; gap: 8px;
+        padding: 10px 14px; max-width: 880px; width: 100%; margin: 0 auto;
+      }
+      .topbar .spacer { flex: 1 1 auto; }
+      .newchat {
+        display: inline-flex; align-items: center; gap: 7px; border: 0; cursor: pointer;
+        background: var(--surface); color: var(--ink); border-radius: 999px;
+        min-height: 40px; padding: 0 16px 0 12px; font-weight: 500; font-size: 14px;
+      }
+      .newchat:hover { background: var(--surface-2); }
+      .newchat svg { width: 17px; height: 17px; }
+      .modelchip {
+        display: inline-flex; align-items: center; gap: 7px; border: 1px solid var(--line);
+        background: transparent; color: var(--ink-2); border-radius: 999px; cursor: pointer;
+        min-height: 40px; padding: 0 14px; font-size: 13.5px; font-weight: 500;
+        max-width: 46vw;
+      }
+      .modelchip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .modelchip .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); flex: none; }
+      .iconbtn {
+        width: 42px; height: 42px; border-radius: 50%; border: 0; cursor: pointer;
+        background: transparent; color: var(--ink-2);
+        display: inline-flex; align-items: center; justify-content: center;
+      }
+      .iconbtn:hover { background: var(--surface); color: var(--ink); }
+      .iconbtn svg { width: 21px; height: 21px; }
+      .iconbtn[aria-expanded="true"] { background: var(--surface-2); color: var(--ink); }
+      .clearbtn {
+        display: inline-flex; align-items: center; gap: 7px; border: 1px solid var(--line);
+        background: transparent; color: var(--ink-2); border-radius: 999px; cursor: pointer;
+        min-height: 40px; padding: 0 14px; font-size: 13.5px; font-weight: 500; flex: none;
+      }
+      .clearbtn svg { width: 16px; height: 16px; }
+      .clearbtn:hover { background: var(--surface); color: var(--ink); }
+      .clearbtn.armed { border-color: var(--danger); color: var(--danger); background: rgba(242,184,181,.08); }
+      .msgdel {
+        width: 32px; height: 32px; border-radius: 50%; border: 0; cursor: pointer; flex: none;
+        background: transparent; color: var(--ink-3);
+        display: inline-flex; align-items: center; justify-content: center; align-self: flex-start; margin-top: 4px;
+      }
+      .msgdel svg { width: 15px; height: 15px; }
+      .msgdel:hover, .msgdel:focus-visible { background: var(--surface-2); color: var(--danger); }
+      .msg.user .msgdel { align-self: center; margin-top: 0; }
+      .memrow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; background: var(--bg); border-radius: 12px; padding: 11px 12px; }
+      .memrow .mt { font-weight: 600; font-size: 14px; }
+      .memrow .md { color: var(--ink-2); font-size: 12.5px; }
+      .memrow .spacer { flex: 1 1 auto; }
+      .dangerbtn {
+        border: 1px solid var(--danger); background: transparent; color: var(--danger); cursor: pointer;
+        border-radius: 999px; min-height: 38px; padding: 0 15px; font-weight: 600; font-size: 13.5px;
+      }
+      .dangerbtn.armed { background: var(--danger); color: #2b0f0d; }
+      @media (max-width: 600px) {
+        .topbar { gap: 6px; padding: 10px 10px; }
+        .modelchip { max-width: 30vw; padding: 0 10px; }
+        .newchat { padding: 0 12px 0 10px; }
+        .clearbtn { padding: 0 11px; }
+        .clearbtn span { display: none; }
+        .clearbtn.armed span { display: inline; }
+      }
+
+      /* ---------- thread ---------- */
+      .threadwrap { flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; }
+      .thread { max-width: 880px; margin: 0 auto; padding: 8px 16px 20px; }
+
+      .welcome { padding: 5vh 4px 0; }
+      .welcome h1 {
+        font-size: clamp(34px, 6vw, 52px); line-height: 1.12; font-weight: 500; margin: 0;
+        letter-spacing: -0.01em;
+        background: linear-gradient(74deg, #4285f4 0%, #9b72cb 45%, #d96570 90%);
+        -webkit-background-clip: text; background-clip: text; color: transparent;
+        width: fit-content;
+      }
+      .welcome .sub2 { font-size: clamp(22px, 4vw, 32px); color: var(--ink-3); margin: 2px 0 0; font-weight: 500; line-height: 1.25; }
+      .welcome .lead { color: var(--ink-2); margin: 14px 0 0; max-width: 560px; }
+      .sugg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 28px; }
+      @media (max-width: 560px) { .sugg { grid-template-columns: minmax(0, 1fr); } }
+      .sugg button {
+        text-align: left; border: 0; cursor: pointer; background: var(--surface); color: var(--ink);
+        border-radius: 16px; padding: 14px 16px; min-height: 64px;
+        display: flex; align-items: center; gap: 12px; font-size: 14.5px;
+      }
+      .sugg button:hover { background: var(--surface-2); }
+      .sugg .sic {
+        width: 38px; height: 38px; border-radius: 50%; background: var(--bg);
+        display: inline-flex; align-items: center; justify-content: center; color: var(--accent); flex: none;
+      }
+      .sugg .sic svg { width: 19px; height: 19px; }
+
+      /* ---------- messages ---------- */
+      .msg { margin-top: 26px; }
+      .msg.user { display: flex; justify-content: flex-end; }
+      .msg.user .bubble {
+        background: var(--surface-2); border-radius: 22px 22px 6px 22px;
+        padding: 11px 17px; max-width: 78%; white-space: pre-wrap; overflow-wrap: anywhere;
+      }
+      .msg.user .bubble .refsline { display: block; margin-top: 6px; font-size: 12.5px; color: var(--ink-2); }
+      .msg.assistant { display: flex; gap: 12px; align-items: flex-start; }
+      .avatar {
+        width: 30px; height: 30px; border-radius: 50%; flex: none; margin-top: 2px;
+        background: linear-gradient(135deg, #4285f4, #9b72cb 55%, #d96570);
+        display: inline-flex; align-items: center; justify-content: center; color: #fff;
+      }
+      .avatar svg { width: 16px; height: 16px; }
+      .msg.assistant .content { flex: 1 1 auto; min-width: 0; padding-top: 3px; }
+      .msg.assistant .content > p { margin: 0 0 10px; }
+      .msg.assistant .content > p:last-child { margin-bottom: 0; }
+      .quickrow { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+      .quickrow button {
+        border: 1px solid var(--line); background: var(--bg); color: var(--accent);
+        border-radius: 999px; min-height: 40px; padding: 0 18px; cursor: pointer; font-weight: 500;
+      }
+      .quickrow button:hover { background: var(--surface); }
+
+      .stage { position: relative; border-radius: 16px; overflow: hidden; background: #0c0e10; max-width: 640px; }
+      .stage canvas { display: block; width: 100%; height: auto; }
+      .stage video.out { display: block; width: 100%; height: auto; background: #000; }
+      .stage audio { display: block; width: 100%; }
+
+      .genmeta { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-top: 12px; max-width: 640px; }
+      .genmeta .st { font-weight: 500; font-size: 14.5px; }
+      .genmeta .pct { font-family: ui-monospace, monospace; font-size: 19px; font-weight: 600; }
+      .bar { height: 8px; border-radius: 999px; background: var(--bar-track); overflow: hidden; margin-top: 7px; max-width: 640px; }
+      .bar > div { height: 100%; width: 0%; background: var(--accent); border-radius: 999px; transition: width .18s linear; }
+      @media (prefers-reduced-motion: reduce) { .bar > div { transition: none; } }
+      .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 10px; max-width: 640px; }
+      @media (max-width: 520px) { .stats { grid-template-columns: repeat(2, 1fr); } }
+      .stat { background: var(--surface); border-radius: 12px; padding: 8px 11px; }
+      .stat .k { font-size: 10.5px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--ink-2); }
+      .stat .v { font-family: ui-monospace, monospace; font-size: 15.5px; font-weight: 600; margin-top: 1px; }
+      .jobbtns { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+      .jobbtns button {
+        min-height: 40px; border-radius: 999px; font-weight: 500; cursor: pointer; font-size: 14px;
+        border: 1px solid var(--line); background: var(--bg); color: var(--ink);
+        display: inline-flex; align-items: center; gap: 7px; padding: 0 16px;
+      }
+      .jobbtns button svg { width: 15px; height: 15px; }
+      .jobbtns button.danger { color: var(--danger); }
+      .jobbtns button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+      .seglist { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; max-height: 220px; overflow: auto; max-width: 640px; }
+      .seglist li { display: flex; align-items: center; gap: 10px; font-size: 13px; background: var(--surface); border-radius: 10px; padding: 6px 8px 6px 12px; }
+      .seglist .sname { flex: 1 1 auto; min-width: 0; font-weight: 500; }
+      .badge { flex: none; font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 999px; background: var(--bg); color: var(--ink-2); border: 1px solid var(--line); }
+      .badge.working { color: var(--warn); border-color: var(--warn); }
+      .badge.done { color: var(--ok); border-color: var(--ok); }
+      a.dl {
+        flex: none; display: inline-flex; align-items: center; gap: 6px; text-decoration: none;
+        color: var(--accent); font-weight: 500; font-size: 13.5px; min-height: 38px; padding: 0 8px;
+      }
+      a.dl svg { width: 15px; height: 15px; }
+      .finalbox { margin-top: 12px; background: var(--surface); border-radius: 16px; padding: 13px 15px; max-width: 640px; }
+      .finalbox .ft { font-weight: 600; font-size: 14.5px; display: flex; align-items: center; gap: 8px; }
+      .finalbox .ft svg { width: 18px; height: 18px; color: var(--ok); }
+      .finalbox p { margin: 5px 0 8px; font-size: 13px; color: var(--ink-2); }
+      .finalbox a.dl { padding: 0; min-height: 34px; }
+      .imgresults { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; margin-top: 4px; max-width: 640px; }
+      .imgresults figure { margin: 0; }
+      .imgresults img { width: 100%; height: auto; display: block; border-radius: 14px; }
+      .imgresults figcaption { display: flex; justify-content: space-between; align-items: center; font-size: 12.5px; color: var(--ink-2); }
+      .audiowrap { background: var(--surface); border-radius: 16px; padding: 14px; max-width: 640px; }
+      .audiowrap audio { width: 100%; }
+      .typing { display: inline-flex; gap: 5px; padding: 6px 0; }
+      .typing i { width: 7px; height: 7px; border-radius: 50%; background: var(--ink-3); animation: blink 1.1s infinite; }
+      .typing i:nth-child(2) { animation-delay: .18s; }
+      .typing i:nth-child(3) { animation-delay: .36s; }
+      @keyframes blink { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
+      @media (prefers-reduced-motion: reduce) { .typing i { animation: none; } }
+
+      /* ---------- composer ---------- */
+      .composerwrap { flex: none; max-width: 880px; width: 100%; margin: 0 auto; padding: 6px 16px calc(10px + env(safe-area-inset-bottom)); }
+      .attachbar {
+        display: flex; align-items: center; gap: 8px; background: var(--surface);
+        border-radius: 14px; padding: 8px 8px 8px 14px; margin-bottom: 8px; font-size: 13.5px;
+      }
+      .attachbar svg { width: 16px; height: 16px; color: var(--ink-2); }
+      .attachbar .grow { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .attachbar button {
+        border: 0; background: transparent; color: var(--accent); cursor: pointer; font-weight: 500;
+        min-height: 36px; padding: 0 10px; border-radius: 8px; font-size: 13.5px;
+      }
+      .toolrow { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 2px 8px; }
+      .toolchip {
+        display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line);
+        background: var(--bg); color: var(--ink-2); border-radius: 999px; cursor: pointer;
+        min-height: 36px; padding: 0 13px; font-size: 13px; font-weight: 500;
+      }
+      .toolchip svg { width: 15px; height: 15px; }
+      .toolchip[aria-pressed="true"] { background: var(--accent-soft); border-color: transparent; color: var(--ink); font-weight: 600; }
+      .composer {
+        display: flex; align-items: flex-end; gap: 4px;
+        background: var(--surface); border-radius: 28px; padding: 6px 6px 6px 8px;
+        box-shadow: var(--shadow);
+      }
+      .composer textarea {
+        flex: 1 1 auto; min-width: 0; border: 0; background: transparent; color: var(--ink);
+        font: inherit; font-size: 16px; line-height: 1.4; resize: none;
+        max-height: 140px; padding: 10px 6px; outline: none;
+      }
+      .composer textarea::placeholder { color: var(--ink-3); }
+      .composer .iconbtn { width: 44px; height: 44px; }
+      .sendbtn {
+        width: 44px; height: 44px; border-radius: 50%; border: 0; cursor: pointer; flex: none;
+        background: var(--accent); color: var(--accent-ink);
+        display: inline-flex; align-items: center; justify-content: center;
+      }
+      .sendbtn svg { width: 20px; height: 20px; }
+      .sendbtn:disabled { background: var(--surface-3); color: var(--ink-3); cursor: default; }
+      .fine { text-align: center; color: var(--ink-3); font-size: 12px; margin: 9px 0 0; }
+
+      /* ---------- settings panel ---------- */
+      .settings {
+        background: var(--surface); border-radius: 20px; padding: 16px;
+        margin-bottom: 10px; max-height: 48dvh; overflow-y: auto;
+      }
+      .settings h3 { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2); margin: 18px 0 10px; }
+      .settings h3:first-child { margin-top: 0; }
+      .settings .sub { color: var(--ink-2); font-size: 13px; }
+      label.field { display: block; font-weight: 600; font-size: 13px; margin: 0 0 6px; }
+      .settings input[type="text"], .settings input[type="number"], .settings select {
+        width: 100%; font: inherit; color: var(--ink); font-size: 14.5px;
+        background: var(--bg); border: 1px solid var(--line); border-radius: 10px;
+        padding: 9px 11px; min-height: 42px;
+      }
+      .settings input:focus, .settings select:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+      .row2 { display: flex; gap: 8px; flex-wrap: wrap; }
+      .row2 > * { flex: 1 1 140px; min-width: 0; }
+      .drop {
+        border: 1.5px dashed var(--line); border-radius: 14px; padding: 13px; text-align: center;
+        cursor: pointer; background: var(--bg);
+      }
+      .drop:hover, .drop:focus-visible { border-color: var(--accent); outline: none; }
+      .drop.drag { border-color: var(--accent); background: var(--accent-soft); }
+      .drop svg { width: 21px; height: 21px; color: var(--ink-2); }
+      .drop p { margin: 3px 0 0; font-size: 13px; color: var(--ink-2); }
+      .drop p strong { color: var(--ink); font-size: 14px; }
+      .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+      .chip {
+        border: 1px solid var(--line); background: var(--bg); color: var(--ink);
+        border-radius: 999px; padding: 0 13px; min-height: 36px; font-size: 13px; font-weight: 500;
+        cursor: pointer; display: inline-flex; align-items: center; gap: 7px;
+      }
+      .chip[aria-pressed="true"] { background: var(--accent-soft); border-color: transparent; font-weight: 600; }
+      .chip .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ink-3); flex: none; }
+      .chip[aria-pressed="true"] .dot { background: var(--accent); }
+      .filelist { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; }
+      .filelist li { display: flex; align-items: center; gap: 8px; background: var(--bg); border-radius: 10px; padding: 6px 6px 6px 12px; font-size: 13px; }
+      .filelist .fname { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1 1 auto; min-width: 0; }
+      .filelist .fsize { color: var(--ink-2); flex: none; }
+      .filelist .iconbtn { width: 36px; height: 36px; }
+      .filelist .iconbtn:hover { color: var(--danger); }
+      .filelist .iconbtn svg { width: 15px; height: 15px; }
+      .refgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 8px; margin-top: 10px; }
+      .refitem { position: relative; border-radius: 10px; overflow: hidden; aspect-ratio: 1; background: var(--surface-2); }
+      .refitem img, .refitem video { width: 100%; height: 100%; object-fit: cover; display: block; }
+      .refitem .iconbtn { position: absolute; top: 2px; right: 2px; width: 30px; height: 30px; background: rgba(10,10,10,.55); color: #fff; border-radius: 8px; }
+      .refitem .iconbtn svg { width: 13px; height: 13px; }
+      .refitem .kind { position: absolute; left: 4px; bottom: 4px; background: rgba(10,10,10,.6); color: #fff; font-size: 10px; font-weight: 600; padding: 2px 6px; border-radius: 5px; }
+      .empty { border: 1px solid var(--line); border-radius: 10px; padding: 11px; color: var(--ink-2); font-size: 13px; text-align: center; margin-top: 10px; background: var(--bg); }
+      .dur { display: flex; gap: 8px; align-items: end; }
+      .dur .unit { flex: 1 1 0; }
+      .dur .unit span { display: block; font-size: 12px; color: var(--ink-2); margin-top: 4px; text-align: center; }
+      .dur input { text-align: center; font-family: ui-monospace, monospace; font-size: 16px; font-weight: 600; }
+      .presets { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+      .presets button {
+        border: 1px solid var(--line); background: var(--bg); color: var(--ink); cursor: pointer;
+        border-radius: 999px; min-height: 36px; padding: 0 13px; font-size: 13px; font-weight: 500;
+      }
+      .switchrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: var(--bg); border-radius: 12px; padding: 10px 12px; margin-top: 12px; }
+      .switchrow .t { font-weight: 600; font-size: 14px; }
+      .switchrow .d { color: var(--ink-2); font-size: 12.5px; }
+      .switch { flex: none; width: 52px; height: 32px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface-2); cursor: pointer; position: relative; padding: 0; }
+      .switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: var(--ink-3); transition: left .15s, background .15s; }
+      .switch[aria-checked="true"] { background: var(--accent); border-color: var(--accent); }
+      .switch[aria-checked="true"]::after { left: 23px; background: #fff; }
+      @media (prefers-reduced-motion: reduce) { .switch::after { transition: none; } }
+      .note { font-size: 13px; color: var(--ink-2); margin: 12px 0 0; }
+
+      /* ---------- companion (girlfriend mode) ---------- */
+      .gfstage {
+        flex: none; text-align: center; padding: 10px 16px 6px;
+        max-width: 880px; width: 100%; margin: 0 auto;
+      }
+      .gffeel {
+        font-family: ui-monospace, "SF Mono", Menlo, monospace;
+        font-size: 12.5px; font-weight: 700; letter-spacing: .22em; color: #f5b8d0;
+      }
+      .gfavatarwrap { position: relative; width: fit-content; margin: 2px auto 0; }
+      .gfavatarwrap svg { display: block; height: min(32dvh, 290px); width: auto; animation: gfBob 3.4s ease-in-out infinite; }
+      @keyframes gfBob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
+      .sparkle { position: absolute; width: 11px; height: 11px; background: #f5b8d0; opacity: 0; clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%); animation: gfTwinkle 2.8s ease-in-out infinite; pointer-events: none; }
+      @keyframes gfTwinkle { 0%, 100% { opacity: 0; transform: scale(.5) rotate(0deg); } 50% { opacity: .9; transform: scale(1) rotate(40deg); } }
+      .gfname { font-weight: 600; font-size: 15px; margin-top: 2px; }
+      .gfvoice {
+        margin-top: 8px; width: 62px; height: 62px; border-radius: 50%; border: 1px solid #f5b8d0;
+        background: var(--surface-2); color: #f5b8d0; cursor: pointer;
+        display: inline-flex; align-items: center; justify-content: center;
+      }
+      .gfvoice svg { width: 26px; height: 26px; }
+      .gfvoice.listening { background: #f5b8d0; color: #2b1220; animation: gfPulse 1.2s ease-in-out infinite; }
+      @keyframes gfPulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(245,184,208,.45); } 50% { box-shadow: 0 0 0 12px rgba(245,184,208,0); } }
+      .gfvoicehint { color: var(--ink-2); font-size: 12.5px; margin-top: 6px; }
+      .gfstage.act-wave .armR { animation: gfWave .45s ease-in-out infinite alternate; }
+      .gfstage.act-sway .gfavatarwrap { animation: gfSway 1.8s ease-in-out infinite; }
+      .gfstage.act-bounce .gfavatarwrap { animation: gfBounce .9s ease-in-out infinite; }
+      @keyframes gfWave { from { transform: rotate(-116deg); } to { transform: rotate(-148deg); } }
+      @keyframes gfSway { 0%, 100% { transform: rotate(-2deg); } 50% { transform: rotate(2deg); } }
+      @keyframes gfBounce { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-7px); } }
+      .armR { transform-box: view-box; transform-origin: 122px 112px; }
+      .gfava .eye, .gfava .mouth { display: none; }
+      .gfava[data-expr="neutral"] .eye-normal, .gfava[data-expr="neutral"] .mouth-neutral,
+      .gfava[data-expr="smile"] .eye-normal, .gfava[data-expr="smile"] .mouth-smile,
+      .gfava[data-expr="happy"] .eye-happy, .gfava[data-expr="happy"] .mouth-smile,
+      .gfava[data-expr="excited"] .eye-happy, .gfava[data-expr="excited"] .mouth-open,
+      .gfava[data-expr="thinking"] .eye-thinking, .gfava[data-expr="thinking"] .mouth-o,
+      .gfava[data-expr="look"] .eye-look, .gfava[data-expr="look"] .mouth-neutral,
+      .gfava[data-expr="surprised"] .eye-surprised, .gfava[data-expr="surprised"] .mouth-o,
+      .gfava[data-expr="shy"] .eye-happy, .gfava[data-expr="shy"] .mouth-shy,
+      .gfava[data-expr="sleepy"] .eye-closed, .gfava[data-expr="sleepy"] .mouth-neutral { display: block; }
+      .gfava.blink .eye { display: none !important; }
+      .gfava.blink .eye-closed { display: block !important; }
+      @media (prefers-reduced-motion: reduce) {
+        .gfavatarwrap svg, .sparkle, .gfvoice.listening, .gfstage.act-wave .armR,
+        .gfstage.act-sway .gfavatarwrap, .gfstage.act-bounce .gfavatarwrap { animation: none; }
+      }
+      .gfpreview { display: flex; justify-content: center; background: var(--bg); border-radius: 14px; padding: 10px 0 4px; margin-top: 12px; }
+      .gfpreview svg { height: 190px; width: auto; display: block; }
+      .swatches { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
+      .swatch { width: 34px; height: 34px; border-radius: 50%; border: 2px solid var(--line); cursor: pointer; padding: 0; }
+      .swatch[aria-pressed="true"] { border-color: var(--ink); box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--ink); }
+    </style>
+  </head>
+  <body>
+    <header class="topbar">
+      <button type="button" class="newchat" id="newChatBtn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+        New chat
+      </button>
+      <div class="spacer"></div>
+      <button type="button" class="modelchip" id="modelChip" aria-label="Choose model in settings">
+        <span class="dot"></span><span id="modelChipLabel">Stable Video Diffusion</span>
+      </button>
+      <button type="button" class="clearbtn" id="clearMemoryBtn" aria-label="Clear all messages and memory">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/></svg>
+        <span id="clearMemoryLabel">Clear</span>
+      </button>
+      <button type="button" class="iconbtn" id="settingsBtn" aria-expanded="false" aria-label="Settings">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 8h10M18 8h2M4 16h4M12 16h8"/><circle cx="16" cy="8" r="2.2"/><circle cx="10" cy="16" r="2.2"/></svg>
+      </button>
+    </header>
+
+    <section class="gfstage" id="gfStage" hidden aria-label="Your companion">
+      <div class="gffeel" id="gfFeel">FEELING: NEUTRAL</div>
+      <div class="gfavatarwrap" id="gfAvatarWrap">
+        <span class="sparkle" style="left:-14px; top:36px"></span>
+        <span class="sparkle" style="right:-10px; top:20px; animation-delay:.7s"></span>
+        <span class="sparkle" style="left:-6px; top:130px; animation-delay:1.3s"></span>
+        <span class="sparkle" style="right:-16px; top:110px; animation-delay:1.9s"></span>
+        <span class="sparkle" style="left:38%; top:-8px; animation-delay:2.4s"></span>
+        <div id="gfAvatar"></div>
+      </div>
+      <div class="gfname" id="gfNameLabel">Mia</div>
+      <button type="button" class="gfvoice" id="gfVoiceBtn" aria-label="Tap to speak to your companion">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M12 19v3"/></svg>
+      </button>
+      <div class="gfvoicehint" id="gfVoiceHint">Tap to speak — or type below</div>
+    </section>
+
+    <div class="threadwrap" id="threadWrap">
+      <main class="thread" id="thread">
+        <section class="welcome" id="welcome">
+          <h1>Hello, Dex</h1>
+          <p class="sub2">What shall we create today?</p>
+          <p class="lead">Chat with me like you would with Gemini — ask for a picture, a video, or music, and I’ll make it right here in the conversation. Write in any language and I’ll reply in that language. I remember everything in this chat until you delete a message or clear it.</p>
+          <div class="sugg">
+            <button type="button" data-sugg="Make a picture of a lighthouse on a cliff at sunset">
+              <span class="sic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></svg></span>
+              Make a picture of a lighthouse at sunset
+            </button>
+            <button type="button" data-sugg="Create a 30 second video of ocean waves rolling in at dusk">
+              <span class="sic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m10 9.5 5 2.5-5 2.5z" fill="currentColor" stroke="none"/></svg></span>
+              Create a 30 second video of ocean waves
+            </button>
+            <button type="button" data-sugg="Make a chill lo-fi song for studying">
+              <span class="sic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></span>
+              Make a chill lo-fi song for studying
+            </button>
+            <button type="button" data-sugg="Draw a cozy cabin in the snow at night">
+              <span class="sic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 9 8H3z"/><path d="M5 11v9h14v-9"/><path d="M10 20v-5h4v5"/></svg></span>
+              Draw a cozy cabin in the snow
+            </button>
+          </div>
+        </section>
+        <div id="messages"></div>
+      </main>
+    </div>
+
+    <div class="composerwrap">
+      <div class="attachbar" id="attachBar" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.4 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+        <span class="grow" id="attachText"></span>
+        <button type="button" id="attachManage">Manage</button>
+        <button type="button" id="attachClear">Clear</button>
+      </div>
+
+      <section class="settings" id="settingsPanel" hidden aria-label="Creation settings">
+        <h3>Memory</h3>
+        <div class="memrow">
+          <div>
+            <div class="mt">Unlimited memory</div>
+            <div class="md" id="memoryStatus">0 messages remembered in this chat · no limit</div>
+            <div class="md">Deleting a message removes it from memory too. Clearing removes everything.</div>
+          </div>
+          <div class="spacer"></div>
+          <button type="button" class="dangerbtn" id="clearMemoryBtn2">Clear memory</button>
+        </div>
+
+        <h3>Companion — Girlfriend Mode</h3>
+        <div class="switchrow" style="margin-top:0">
+          <div>
+            <div class="t">Girlfriend Mode</div>
+            <div class="d">A full-body companion who lives in your chat — expressions, little idle actions, and voice.</div>
+          </div>
+          <button type="button" class="switch" id="gfSwitch" role="switch" aria-checked="false" aria-label="Girlfriend Mode"></button>
+        </div>
+        <div id="gfSetup" hidden>
+          <div class="gfpreview" id="gfPreview" aria-hidden="true"></div>
+          <div style="margin-top:12px">
+            <label class="field" for="gfName">Companion name</label>
+            <input type="text" id="gfName" value="Mia" maxlength="24" />
+          </div>
+          <div style="margin-top:12px">
+            <label class="field">Companion</label>
+            <div class="chips" id="gfGenderChips" role="group" aria-label="Companion gender" style="margin-top:0">
+              <button type="button" class="chip" data-gender="female" aria-pressed="true">Female</button>
+              <button type="button" class="chip" data-gender="male" aria-pressed="false">Male</button>
+            </div>
+          </div>
+          <div style="margin-top:12px">
+            <label class="field">Personality</label>
+            <div class="chips" id="gfMoodChips" role="group" aria-label="Personality" style="margin-top:0">
+              <button type="button" class="chip" data-mood="sweet" aria-pressed="true">Sweet</button>
+              <button type="button" class="chip" data-mood="playful" aria-pressed="false">Playful</button>
+              <button type="button" class="chip" data-mood="calm" aria-pressed="false">Calm</button>
+              <button type="button" class="chip" data-mood="bold" aria-pressed="false">Bold</button>
+            </div>
+          </div>
+          <div style="margin-top:12px">
+            <label class="field">Hair color</label>
+            <div class="swatches" id="gfHairSwatches"></div>
+          </div>
+          <div style="margin-top:12px">
+            <label class="field">Outfit color</label>
+            <div class="swatches" id="gfOutfitSwatches"></div>
+          </div>
+          <div style="margin-top:12px">
+            <label class="field">Skin tone</label>
+            <div class="swatches" id="gfSkinSwatches"></div>
+          </div>
+          <div class="switchrow">
+            <div>
+              <div class="t">Use companion in all generation</div>
+              <div class="d" id="gfUseDesc">She appears in every picture and video you generate.</div>
+            </div>
+            <button type="button" class="switch" id="gfUseSwitch" role="switch" aria-checked="true" aria-label="Use companion in all image and video generation"></button>
+          </div>
+          <p class="note">While Girlfriend Mode is on, your companion stays on the chat screen — changing expressions and doing little things on their own — and you can talk to them by voice or by typing.</p>
+        </div>
+
+        <h3>Model</h3>
+        <div class="drop" id="modelDrop" tabindex="0" role="button" aria-label="Upload a model file">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/></svg>
+          <p><strong>Upload a model</strong><br />.safetensors, .ckpt, .pt, .onnx, .gguf…</p>
+        </div>
+        <div class="chips" id="modelChips" role="group" aria-label="Built-in models"></div>
+        <ul class="filelist" id="modelList"></ul>
+
+        <h3>Reference images &amp; videos</h3>
+        <div class="drop" id="refDrop" tabindex="0" role="button" aria-label="Upload reference images and videos">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/></svg>
+          <p><strong>Drop files or tap to add</strong><br />Unlimited references — add as many as you like.</p>
+        </div>
+        <div class="empty" id="refEmpty">No references yet.</div>
+        <div class="refgrid" id="refGrid"></div>
+
+        <h3>Video length</h3>
+        <div class="dur">
+          <div class="unit"><input type="number" id="durH" min="0" max="99" value="0" inputmode="numeric" aria-label="Hours" /><span>hours</span></div>
+          <div class="unit"><input type="number" id="durM" min="0" max="59" value="0" inputmode="numeric" aria-label="Minutes" /><span>minutes</span></div>
+          <div class="unit"><input type="number" id="durS" min="0" max="59" value="30" inputmode="numeric" aria-label="Seconds" /><span>seconds</span></div>
+        </div>
+        <div class="presets" role="group" aria-label="Length presets">
+          <button type="button" data-preset="15">15 sec</button>
+          <button type="button" data-preset="60">1 min</button>
+          <button type="button" data-preset="600">10 min</button>
+          <button type="button" data-preset="3600">1 hour</button>
+          <button type="button" data-preset="14400">4 hours</button>
+        </div>
+        <div class="row2" style="margin-top:12px">
+          <div>
+            <label class="field" for="segLen">Segment length</label>
+            <select id="segLen">
+              <option value="3">3 seconds</option>
+              <option value="5" selected>5 seconds</option>
+              <option value="10">10 seconds</option>
+            </select>
+          </div>
+          <div>
+            <label class="field" for="vidQuality">Video render size</label>
+            <select id="vidQuality">
+              <option value="540" selected>540p — light</option>
+              <option value="720">720p</option>
+            </select>
+          </div>
+        </div>
+        <p class="sub mono" id="segPreview" style="margin:10px 0 0"></p>
+        <div class="switchrow">
+          <div>
+            <div class="t">Auto-continue</div>
+            <div class="d">Start the next segment on its own until the target length is reached.</div>
+          </div>
+          <button type="button" class="switch" id="autoSwitch" role="switch" aria-checked="true" aria-label="Auto-continue"></button>
+        </div>
+
+        <h3>Images</h3>
+        <div class="chips" id="batchChips" role="group" aria-label="Number of images" style="margin-top:0">
+          <button type="button" class="chip" data-batch="1" aria-pressed="true">1 image</button>
+          <button type="button" class="chip" data-batch="2" aria-pressed="false">2 images</button>
+          <button type="button" class="chip" data-batch="4" aria-pressed="false">4 images</button>
+        </div>
+        <div style="margin-top:12px">
+          <label class="field" for="imgQuality">Image render size</label>
+          <select id="imgQuality">
+            <option value="768" selected>768 px — light</option>
+            <option value="1024">1024 px</option>
+          </select>
+        </div>
+
+        <h3>Music</h3>
+        <div class="row2">
+          <div>
+            <label class="field" for="musicLen">Song length</label>
+            <select id="musicLen">
+              <option value="15">15 seconds</option>
+              <option value="30" selected>30 seconds</option>
+              <option value="60">1 minute</option>
+              <option value="120">2 minutes</option>
+            </select>
+          </div>
+          <div>
+            <label class="field">Style</label>
+            <div class="chips" id="styleChips" role="group" aria-label="Music style" style="margin-top:0">
+              <button type="button" class="chip" data-style="chill" aria-pressed="true">Chill</button>
+              <button type="button" class="chip" data-style="upbeat" aria-pressed="false">Upbeat</button>
+              <button type="button" class="chip" data-style="cinematic" aria-pressed="false">Cinematic</button>
+              <button type="button" class="chip" data-style="electronic" aria-pressed="false">Electronic</button>
+            </div>
+          </div>
+        </div>
+
+        <h3>Frame</h3>
+        <div class="chips" id="aspectChips" role="group" aria-label="Aspect ratio" style="margin-top:0">
+          <button type="button" class="chip" data-aspect="16:9" aria-pressed="true">16 : 9 wide</button>
+          <button type="button" class="chip" data-aspect="9:16" aria-pressed="false">9 : 16 tall</button>
+          <button type="button" class="chip" data-aspect="1:1" aria-pressed="false">1 : 1 square</button>
+          <button type="button" class="chip" data-aspect="4:3" aria-pressed="false">4 : 3</button>
+        </div>
+        <div style="margin-top:12px">
+          <label class="field" for="seed">Seed <span class="sub">(optional — same seed + prompt = same result)</span></label>
+          <input type="text" id="seed" inputmode="numeric" placeholder="Random" />
+        </div>
+
+        <p class="note">On Android: open this page in Chrome, tap ⋮ → “Install app” to use it like an app. Long videos generate segment by segment — for a 4-hour target, keep the tab open and the device plugged in.</p>
+      </section>
+
+      <div class="toolrow" role="group" aria-label="What to create">
+        <button type="button" class="toolchip" data-tool="auto" aria-pressed="true">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l1.9 6.1L20 10l-6.1 1.9L12 18l-1.9-6.1L4 10l6.1-1.9z"/></svg>
+          Auto
+        </button>
+        <button type="button" class="toolchip" data-tool="image" aria-pressed="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></svg>
+          Picture
+        </button>
+        <button type="button" class="toolchip" data-tool="video" aria-pressed="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m10 9.5 5 2.5-5 2.5z" fill="currentColor" stroke="none"/></svg>
+          Video
+        </button>
+        <button type="button" class="toolchip" data-tool="music" aria-pressed="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+          Music
+        </button>
+      </div>
+
+      <form class="composer" id="composerForm">
+        <button type="button" class="iconbtn" id="attachBtn" aria-label="Add reference images or videos">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+        </button>
+        <label class="sr" for="composerInput">Message</label>
+        <textarea id="composerInput" rows="1" placeholder="Ask me to make a picture, a video, or a song…"></textarea>
+        <button type="submit" class="sendbtn" id="sendBtn" disabled aria-label="Send">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+        </button>
+      </form>
+      <p class="fine">Created right here in your browser — pictures as PNG, videos as WebM, music as WAV.</p>
+    </div>
+
+    <input type="file" id="modelInput" class="filehidden" multiple />
+    <input type="file" id="refInput" class="filehidden" accept="image/*,video/*" multiple />
+
+    <script>
+      (function () {
+        "use strict";
+        var $ = function (id) { return document.getElementById(id); };
+
+        /* ---------- helpers ---------- */
+        function fmtBytes(n) {
+          if (n < 1024) return n + " B";
+          if (n < 1048576) return (n / 1024).toFixed(1) + " KB";
+          if (n < 1073741824) return (n / 1048576).toFixed(1) + " MB";
+          return (n / 1073741824).toFixed(2) + " GB";
+        }
+        function fmtClock(sec) {
+          sec = Math.max(0, Math.round(sec));
+          var h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+          function p(x) { return (x < 10 ? "0" : "") + x; }
+          return h > 0 ? h + ":" + p(m) + ":" + p(s) : m + ":" + p(s);
+        }
+        function fmtDur(sec) {
+          sec = Math.max(0, Math.round(sec));
+          var h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+          var parts = [];
+          if (h) parts.push(h + "h");
+          if (m) parts.push(m + "m");
+          if (s || !parts.length) parts.push(s + "s");
+          return parts.join(" ");
+        }
+        function hashStr(str) {
+          var h = 2166136261;
+          for (var i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+          return h >>> 0;
+        }
+        function mulberry32(a) {
+          return function () {
+            a |= 0; a = (a + 0x6D2B79F5) | 0;
+            var t = Math.imul(a ^ (a >>> 15), 1 | a);
+            t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+            return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+          };
+        }
+        function esc(s) {
+          return s.replace(/[&<>"']/g, function (c) {
+            return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+          });
+        }
+        var X_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
+        var TRASH_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M10 11v6M14 11v6"/></svg>';
+        var DL_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg>';
+        var SPARK_ICON = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l1.9 6.1L20 10l-6.1 1.9L12 18l-1.9-6.1L4 10l6.1-1.9z"/><path d="M19 15l.8 2.7L22.5 18.5l-2.7.8L19 22l-.8-2.7-2.7-.8 2.7-.8z"/></svg>';
+
+        /* ---------- state ---------- */
+        var tool = "auto";
+        var aspect = "16:9";
+        var batch = 1;
+        var autoContinue = true;
+        var musicStyle = "chill";
+        var builtinModels = [
+          { id: "sdxl", label: "SDXL Turbo", kind: "image" },
+          { id: "flux", label: "Flux Schnell", kind: "image" },
+          { id: "svd", label: "Stable Video Diffusion", kind: "video" },
+          { id: "adiff", label: "AnimateDiff", kind: "video" },
+          { id: "musicgen", label: "MusicGen", kind: "music" }
+        ];
+        var modelByKind = { image: "sdxl", video: "svd", music: "musicgen" };
+        var uploadedModels = [];
+        var refs = [];
+        var refSeq = 0, modelSeq = 0;
+
+        /* ---------- companion state (girlfriend mode) ---------- */
+        var gf = {
+          on: false, name: "Mia", gender: "female", personality: "sweet",
+          hair: "#8a4b2a", outfit: "#e79ec0", skin: "#f6cfae",
+          useInGen: true, expr: "neutral", holdUntil: 0, actionUntil: 0, greeted: false
+        };
+
+        /* ---------- unlimited memory (this session, no cap) ---------- */
+        var memory = []; /* every message: {id, role, text, kind, at} — never truncated */
+        var msgSeq = 0;
+        var currentLang = "en";
+        function updateMemoryStatus() {
+          var el = $("memoryStatus");
+          if (el) el.textContent = memory.length + (memory.length === 1 ? " message" : " messages") + " remembered in this chat · no limit";
+        }
+        function remember(role, text, kind) {
+          var entry = { id: ++msgSeq, role: role, text: text || "", kind: kind || "text", at: Date.now() };
+          memory.push(entry);
+          updateMemoryStatus();
+          return entry;
+        }
+        function forget(id) {
+          memory = memory.filter(function (e) { return e.id !== id; });
+          updateMemoryStatus();
+        }
+        function memoryContext() { return memory.slice(); }
+
+        /* ---------- any language: detect + reply in the same language ---------- */
+        var STR = {
+          en: { busy: "I’m still working on the one above — you can wait for it, or cancel it and ask again.", ask: "Sure — what would you like me to make from that?", picture: "Picture", video: "Video", music: "Music", help: "I can create for you right here in the chat. Try “make a picture of a cabin in the snow”, “create a 1 minute video of ocean waves”, or “make a chill song for studying”. You can also tap + to attach reference images and videos — there’s no limit on how many. I remember everything in this chat until you delete it or clear it.", deleted: "Message deleted — it’s also removed from my memory.", placeholder: "Ask me to make a picture, a video, or a song…" },
+          es: { busy: "Todavía estoy trabajando en el anterior — puedes esperar o cancelarlo y pedírmelo de nuevo.", ask: "Claro — ¿qué quieres que cree a partir de eso?", picture: "Imagen", video: "Video", music: "Música", help: "Puedo crear para ti aquí mismo en el chat. Prueba «haz una imagen de una cabaña en la nieve», «crea un video de 1 minuto de olas del mar» o «haz una canción relajante para estudiar». También puedes tocar + para adjuntar imágenes y videos de referencia, sin límite. Recuerdo todo en este chat hasta que lo borres o lo elimines.", deleted: "Mensaje eliminado — también se eliminó de mi memoria.", placeholder: "Pídeme una imagen, un video o una canción…" },
+          fr: { busy: "Je travaille encore sur le précédent — vous pouvez attendre, ou l’annuler et redemander.", ask: "Bien sûr — que voulez-vous que je crée à partir de ça ?", picture: "Image", video: "Vidéo", music: "Musique", help: "Je peux créer pour vous ici même dans la discussion. Essayez « fais une image d’un chalet dans la neige », « crée une vidéo d’1 minute de vagues » ou « fais une chanson calme pour étudier ». Touchez + pour joindre des images et vidéos de référence, sans limite. Je retiens tout dans cette discussion jusqu’à ce que vous le supprimiez ou l’effaciez.", deleted: "Message supprimé — il est aussi retiré de ma mémoire.", placeholder: "Demandez-moi une image, une vidéo ou une chanson…" },
+          de: { busy: "Ich arbeite noch am vorherigen — du kannst warten oder es abbrechen und erneut fragen.", ask: "Klar — was soll ich daraus erstellen?", picture: "Bild", video: "Video", music: "Musik", help: "Ich kann direkt hier im Chat für dich erstellen. Versuche „mach ein Bild von einer Hütte im Schnee“, „erstelle ein 1-minütiges Video von Meereswellen“ oder „mach einen ruhigen Song zum Lernen“. Mit + kannst du unbegrenzt Referenzbilder und -videos anhängen. Ich merke mir alles in diesem Chat, bis du es löschst oder leerst.", deleted: "Nachricht gelöscht — sie wurde auch aus meinem Gedächtnis entfernt.", placeholder: "Bitte mich um ein Bild, ein Video oder einen Song…" },
+          pt: { busy: "Ainda estou trabalhando no anterior — você pode esperar ou cancelar e pedir de novo.", ask: "Claro — o que você quer que eu crie a partir disso?", picture: "Imagem", video: "Vídeo", music: "Música", help: "Posso criar para você aqui mesmo no chat. Tente “faça uma imagem de uma cabana na neve”, “crie um vídeo de 1 minuto de ondas do mar” ou “faça uma música calma para estudar”. Toque em + para anexar imagens e vídeos de referência, sem limite. Lembro de tudo neste chat até você apagar ou limpar.", deleted: "Mensagem apagada — também foi removida da minha memória.", placeholder: "Peça uma imagem, um vídeo ou uma música…" },
+          it: { busy: "Sto ancora lavorando al precedente — puoi aspettare, oppure annullarlo e chiedere di nuovo.", ask: "Certo — cosa vuoi che crei da questo?", picture: "Immagine", video: "Video", music: "Musica", help: "Posso creare per te qui nella chat. Prova «fai un’immagine di una baita nella neve», «crea un video di 1 minuto di onde» o «fai una canzone rilassante per studiare». Tocca + per allegare immagini e video di riferimento, senza limiti. Ricordo tutto in questa chat finché non lo elimini o cancelli.", deleted: "Messaggio eliminato — rimosso anche dalla mia memoria.", placeholder: "Chiedimi un’immagine, un video o una canzone…" },
+          ru: { busy: "Я всё ещё работаю над предыдущим — можно подождать или отменить его и попросить снова.", ask: "Конечно — что вы хотите, чтобы я создал из этого?", picture: "Картинка", video: "Видео", music: "Музыка", help: "Я могу создавать прямо здесь, в чате. Попробуйте: «сделай картинку домика в снегу», «создай видео на 1 минуту с морскими волнами» или «сделай спокойную песню для учёбы». Нажмите +, чтобы прикрепить референсные изображения и видео — без ограничений. Я помню всё в этом чате, пока вы это не удалите или не очистите.", deleted: "Сообщение удалено — оно также удалено из моей памяти.", placeholder: "Попросите картинку, видео или песню…" },
+          uk: { busy: "Я все ще працюю над попереднім — можна зачекати або скасувати й попросити знову.", ask: "Звісно — що ви хочете, щоб я створив із цього?", picture: "Картинка", video: "Відео", music: "Музика", help: "Я можу створювати просто тут, у чаті. Спробуйте: «зроби картинку будиночка в снігу», «створи відео на 1 хвилину з морськими хвилями» або «зроби спокійну пісню для навчання». Натисніть +, щоб додати референсні зображення й відео — без обмежень. Я пам’ятаю все в цьому чаті, доки ви це не видалите або не очистите.", deleted: "Повідомлення видалено — його також видалено з моєї пам’яті.", placeholder: "Попросіть картинку, відео або пісню…" },
+          ar: { busy: "ما زلت أعمل على السابق — يمكنك الانتظار أو إلغاؤه وطلب ذلك مجددًا.", ask: "بالتأكيد — ما الذي تريد أن أصنعه من ذلك؟", picture: "صورة", video: "فيديو", music: "موسيقى", help: "يمكنني الإنشاء لك هنا في المحادثة مباشرة. جرّب «اصنع صورة لكوخ في الثلج» أو «أنشئ فيديو مدته دقيقة لأمواج البحر» أو «اصنع أغنية هادئة للمذاكرة». اضغط + لإرفاق صور وفيديوهات مرجعية بلا حد. أتذكّر كل شيء في هذه المحادثة حتى تحذفه أو تمسحه.", deleted: "تم حذف الرسالة — وأُزيلت أيضًا من ذاكرتي.", placeholder: "اطلب مني صورة أو فيديو أو أغنية…" },
+          ur: { busy: "میں ابھی پچھلے پر کام کر رہا ہوں — آپ انتظار کر سکتے ہیں یا اسے منسوخ کر کے دوبارہ کہہ سکتے ہیں۔", ask: "ضرور — آپ چاہتے ہیں میں اس سے کیا بناؤں؟", picture: "تصویر", video: "ویڈیو", music: "موسیقی", help: "میں یہیں چیٹ میں آپ کے لیے بنا سکتا ہوں۔ آزمائیں «برف میں جھونپڑی کی تصویر بناؤ»، «سمندر کی لہروں کی 1 منٹ کی ویڈیو بناؤ» یا «پڑھائی کے لیے پرسکون گانا بناؤ»۔ + دبا کر بغیر حد کے حوالہ تصاویر اور ویڈیوز منسلک کریں۔ میں اس چیٹ کی ہر بات یاد رکھتا ہوں جب تک آپ اسے حذف یا صاف نہ کریں۔", deleted: "پیغام حذف کر دیا گیا — اسے میری یادداشت سے بھی ہٹا دیا گیا ہے۔", placeholder: "مجھ سے تصویر، ویڈیو یا گانا بنانے کو کہیں…" },
+          fa: { busy: "هنوز روی مورد قبلی کار می‌کنم — می‌توانید صبر کنید یا آن را لغو کنید و دوباره بخواهید.", ask: "حتماً — می‌خواهید از آن چه بسازم؟", picture: "تصویر", video: "ویدیو", music: "موسیقی", help: "می‌توانم همین‌جا در گفتگو برایتان بسازم. امتحان کنید: «تصویری از کلبه‌ای در برف بساز»، «ویدیویی یک‌دقیقه‌ای از موج‌های دریا بساز» یا «آهنگی آرام برای مطالعه بساز». با + می‌توانید بدون محدودیت تصویر و ویدیوی مرجع اضافه کنید. همه‌چیز این گفتگو را به خاطر می‌سپارم تا وقتی حذف یا پاکش کنید.", deleted: "پیام حذف شد — از حافظه‌ام هم حذف شد.", placeholder: "از من تصویر، ویدیو یا آهنگ بخواهید…" },
+          hi: { busy: "मैं अभी भी पिछले वाले पर काम कर रहा हूँ — आप प्रतीक्षा कर सकते हैं, या उसे रद्द करके फिर से कह सकते हैं।", ask: "ज़रूर — आप चाहते हैं कि मैं इससे क्या बनाऊँ?", picture: "तस्वीर", video: "वीडियो", music: "संगीत", help: "मैं यहीं चैट में आपके लिए बना सकता हूँ। आज़माएँ: «बर्फ़ में झोपड़ी की तस्वीर बनाओ», «समुद्र की लहरों का 1 मिनट का वीडियो बनाओ» या «पढ़ाई के लिए शांत गाना बनाओ»। + दबाकर बिना किसी सीमा के संदर्भ तस्वीरें और वीडियो जोड़ें। मैं इस चैट की हर बात याद रखता हूँ जब तक आप उसे हटाएँ या साफ़ न करें।", deleted: "संदेश हटा दिया गया — इसे मेरी स्मृति से भी हटा दिया गया है।", placeholder: "मुझसे तस्वीर, वीडियो या गाना बनाने को कहें…" },
+          bn: { busy: "আমি এখনও আগেরটিতে কাজ করছি — আপনি অপেক্ষা করতে পারেন, অথবা এটি বাতিল করে আবার বলতে পারেন।", ask: "অবশ্যই — আপনি চান আমি এটি থেকে কী তৈরি করি?", picture: "ছবি", video: "ভিডিও", music: "গান", help: "আমি এখানেই চ্যাটে আপনার জন্য তৈরি করতে পারি। চেষ্টা করুন: «বরফে একটি কুঁড়েঘরের ছবি বানাও», «সমুদ্রের ঢেউয়ের ১ মিনিটের ভিডিও বানাও» বা «পড়াশোনার জন্য শান্ত গান বানাও»। + চেপে সীমাহীন রেফারেন্স ছবি ও ভিডিও যোগ করুন। আপনি মুছে বা পরিষ্কার না করা পর্যন্ত আমি এই চ্যাটের সবকিছু মনে রাখি।", deleted: "বার্তাটি মুছে ফেলা হয়েছে — এটি আমার স্মৃতি থেকেও সরানো হয়েছে।", placeholder: "আমাকে ছবি, ভিডিও বা গান বানাতে বলুন…" },
+          zh: { busy: "我还在处理上一个 — 您可以等待，或者取消它再重新提出。", ask: "好的 — 您想让我用它做什么？", picture: "图片", video: "视频", music: "音乐", help: "我可以直接在这里的聊天中为您创作。试试“画一幅雪中小屋的图片”、“做一段1分钟海浪视频”或“做一首适合学习的轻松歌曲”。点 + 可无限制添加参考图片和视频。在您删除或清空之前，我会记住这次聊天的一切。", deleted: "消息已删除 — 也已从我的记忆中移除。", placeholder: "让我为您做图片、视频或歌曲…", },
+          ja: { busy: "まだ前のものを作成中です — 待つか、キャンセルして再度お伝えください。", ask: "もちろんです — それで何を作りましょうか？", picture: "画像", video: "動画", music: "音楽", help: "ここでのチャットで直接作れます。「雪の中の小屋の画像を作って」「波の1分動画を作って」「勉強用の落ち着いた曲を作って」と試してください。+ を押せば参考画像や動画を無制限に追加できます。削除またはクリアするまで、このチャットのすべてを覚えています。", deleted: "メッセージを削除しました — 記憶からも削除しました。", placeholder: "画像、動画、曲の作成をお願いしてください…" },
+          ko: { busy: "아직 이전 작업을 하고 있어요 — 기다리거나 취소하고 다시 요청할 수 있어요.", ask: "물론이죠 — 그것으로 무엇을 만들까요?", picture: "그림", video: "동영상", music: "음악", help: "여기 채팅에서 바로 만들어 드릴 수 있어요. “눈 속 오두막 그림을 만들어줘”, “파도 1분 동영상을 만들어줘”, “공부할 때 듣는 잔잔한 노래를 만들어줘”처럼 말해 보세요. +를 눌러 참고 이미지와 동영상을 제한 없이 첨부할 수 있어요. 삭제하거나 지우기 전까지 이 채팅의 모든 것을 기억해요.", deleted: "메시지가 삭제되었어요 — 기억에서도 삭제되었어요.", placeholder: "그림, 동영상, 노래를 만들어 달라고 해보세요…" },
+          tr: { busy: "Hâlâ bir öncekinin üzerinde çalışıyorum — bekleyebilir veya iptal edip tekrar sorabilirsin.", ask: "Elbette — bundan ne yapmamı istersin?", picture: "Resim", video: "Video", music: "Müzik", help: "Burada, sohbetin içinde senin için oluşturabilirim. Şunu dene: “karda bir kulübenin resmini yap”, “deniz dalgalarının 1 dakikalık videosunu oluştur” veya “ders çalışmak için sakin bir şarkı yap”. + simgesiyle sınırsız referans resim ve video ekleyebilirsin. Sen silene veya temizleyene kadar bu sohbetteki her şeyi hatırlarım.", deleted: "Mesaj silindi — hafızamdan da silindi.", placeholder: "Benden resim, video veya şarkı iste…" },
+          id: { busy: "Saya masih mengerjakan yang sebelumnya — Anda bisa menunggu, atau membatalkannya dan meminta lagi.", ask: "Tentu — Anda ingin saya membuat apa dari itu?", picture: "Gambar", video: "Video", music: "Musik", help: "Saya bisa membuatkan untuk Anda di sini, di chat ini. Coba “buatkan gambar pondok di salju”, “buatkan video ombak 1 menit”, atau “buatkan lagu santai untuk belajar”. Ketuk + untuk melampirkan gambar dan video referensi tanpa batas. Saya mengingat semua isi chat ini sampai Anda menghapus atau membersihkannya.", deleted: "Pesan dihapus — juga dihapus dari ingatan saya.", placeholder: "Minta saya membuat gambar, video, atau lagu…" },
+          th: { busy: "ฉันยังกำลังทำอันก่อนหน้าอยู่ — คุณสามารถรอ หรือยกเลิกแล้วขอใหม่ได้", ask: "ได้เลย — คุณอยากให้ฉันสร้างอะไรจากสิ่งนั้น?", picture: "รูปภาพ", video: "วิดีโอ", music: "เพลง", help: "ฉันสร้างให้คุณได้ที่นี่ในแชทเลย ลอง “สร้างรูปกระท่อมในหิมะ” “สร้างวิดีโอคลื่นทะเล 1 นาที” หรือ “แต่งเพลงชิล ๆ สำหรับอ่านหนังสือ” แตะ + เพื่อแนบรูปและวิดีโออ้างอิงได้ไม่จำกัด ฉันจะจำทุกอย่างในแชทนี้จนกว่าคุณจะลบหรือล้างมัน", deleted: "ลบข้อความแล้ว — และลบออกจากความจำของฉันด้วย", placeholder: "ขอให้ฉันสร้างรูป วิดีโอ หรือเพลง…" },
+          el: { busy: "Δουλεύω ακόμα στο προηγούμενο — μπορείτε να περιμένετε ή να το ακυρώσετε και να ξαναζητήσετε.", ask: "Φυσικά — τι θέλετε να δημιουργήσω από αυτό;", picture: "Εικόνα", video: "Βίντεο", music: "Μουσική", help: "Μπορώ να δημιουργήσω για εσάς εδώ στη συνομιλία. Δοκιμάστε «φτιάξε μια εικόνα με καλύβα στο χιόνι», «δημιούργησε βίντεο 1 λεπτού με κύματα» ή «φτιάξε ένα ήρεμο τραγούδι για διάβασμα». Πατήστε + για να επισυνάψετε απεριόριστες εικόνες και βίντεο αναφοράς. Θυμάμαι τα πάντα σε αυτή τη συνομιλία μέχρι να τα διαγράψετε ή να τα καθαρίσετε.", deleted: "Το μήνυμα διαγράφηκε — αφαιρέθηκε και από τη μνήμη μου.", placeholder: "Ζητήστε μου εικόνα, βίντεο ή τραγούδι…" }
+        };
+        function t(key) { return (STR[currentLang] && STR[currentLang][key]) || STR.en[key] || key; }
+        function detectLanguage(text) {
+          if (/[\u0980-\u09FF]/.test(text)) return "bn";
+          if (/[\u0900-\u097F]/.test(text)) return "hi";
+          if (/[\u0B80-\u0BFF]/.test(text)) return "hi";
+          if (/[\u3040-\u30FF]/.test(text)) return "ja";
+          if (/[\uAC00-\uD7AF]/.test(text)) return "ko";
+          if (/[\u4E00-\u9FFF]/.test(text)) return "zh";
+          if (/[\u0E00-\u0E7F]/.test(text)) return "th";
+          if (/[\u0370-\u03FF]/.test(text)) return "el";
+          if (/[\u0590-\u05FF]/.test(text)) return "he";
+          if (/[\u0600-\u06FF]/.test(text)) {
+            if (/[ٹڈڑے]/.test(text) || /\b(میں|کے|ہے|آپ|چاہیے)\b/.test(text)) return "ur";
+            if (/[پچژگ]/.test(text) && /می‌|نمی‌/.test(text)) return "fa";
+            return "ar";
+          }
+          if (/[\u0400-\u04FF]/.test(text)) return /[іїєґІЇЄҐ]/.test(text) ? "uk" : "ru";
+          var w = " " + text.toLowerCase() + " ";
+          if (/\b(el|la|los|las|una|imagen|foto|haz|quiero|gracias|hola|canción|música)\b/.test(w)) return "es";
+          if (/\b(le|la|les|une|image|photo|fais|veux|merci|bonjour|chanson|musique|vidéo)\b/.test(w)) return "fr";
+          if (/\b(der|die|das|ein|eine|bild|mach|erstelle|danke|hallo|lied|musik)\b/.test(w)) return "de";
+          if (/\b(o|a|uma|imagem|foto|faça|crie|obrigado|olá|música|canção)\b/.test(w)) return "pt";
+          if (/\b(il|lo|una|immagine|foto|fai|crea|grazie|ciao|canzone|musica)\b/.test(w)) return "it";
+          if (/\b(bir|resim|fotoğraf|yap|oluştur|teşekkür|merhaba|şarkı|müzik)\b/.test(w)) return "tr";
+          if (/\b(yang|dan|buatkan|gambar|foto|terima kasih|halo|lagu|musik|video)\b/.test(w) && /\b(buatkan|yang|terima kasih)\b/.test(w)) return "id";
+          return "en";
+        }
+        function setLanguageFrom(text) {
+          var lang = detectLanguage(text);
+          if (lang && lang !== "he") currentLang = lang;
+          else if (lang === "he") currentLang = "en";
+          try { document.documentElement.lang = currentLang; } catch (e) {}
+          var inp = $("composerInput");
+          if (inp) inp.placeholder = t("placeholder");
+          return currentLang;
+        }
+
+        function modelLabel(id) {
+          if (!id) return "Built-in renderer";
+          if (id.indexOf("up:") === 0) {
+            var mid = parseInt(id.slice(3), 10);
+            for (var i = 0; i < uploadedModels.length; i++) if (uploadedModels[i].id === mid) return uploadedModels[i].name;
+            return "Uploaded model";
+          }
+          for (var j = 0; j < builtinModels.length; j++) if (builtinModels[j].id === id) return builtinModels[j].label;
+          return id;
+        }
+        function activeModelFor(kind) { return modelByKind[kind]; }
+        function updateModelChip(kind) {
+          $("modelChipLabel").textContent = modelLabel(modelByKind[kind || "video"]);
+        }
+
+        /* ---------- settings panel ---------- */
+        var settingsOpen = false;
+        function setSettings(open) {
+          settingsOpen = open;
+          $("settingsPanel").hidden = !open;
+          $("settingsBtn").setAttribute("aria-expanded", open ? "true" : "false");
+        }
+        $("settingsBtn").addEventListener("click", function () { setSettings(!settingsOpen); });
+        $("modelChip").addEventListener("click", function () { setSettings(true); $("settingsPanel").scrollTop = 0; });
+        $("attachManage").addEventListener("click", function () { setSettings(true); });
+
+        /* ---------- tool chips ---------- */
+        document.querySelectorAll(".toolchip").forEach(function (b) {
+          b.addEventListener("click", function () {
+            tool = b.getAttribute("data-tool");
+            document.querySelectorAll(".toolchip").forEach(function (x) {
+              x.setAttribute("aria-pressed", x === b ? "true" : "false");
+            });
+            var kind = tool === "auto" ? "video" : tool;
+            updateModelChip(kind);
+            var ph = { auto: "Ask me to make a picture, a video, or a song…", image: "Describe the picture you want…", video: "Describe the video you want…", music: "Describe the song you want…" };
+            $("composerInput").placeholder = ph[tool];
+            $("composerInput").focus();
+          });
+        });
+
+        /* ---------- models ---------- */
+        function renderModelChips() {
+          var box = $("modelChips");
+          box.innerHTML = "";
+          builtinModels.forEach(function (bm) {
+            var b = document.createElement("button");
+            b.type = "button";
+            b.className = "chip";
+            b.setAttribute("aria-pressed", modelByKind[bm.kind] === bm.id ? "true" : "false");
+            b.innerHTML = '<span class="dot"></span>' + esc(bm.label) + ' <span style="color:var(--ink-2)">· ' + bm.kind + "</span>";
+            b.addEventListener("click", function () {
+              modelByKind[bm.kind] = bm.id;
+              renderModelChips(); renderModelList(); updateModelChip(bm.kind);
+            });
+            box.appendChild(b);
+          });
+        }
+        function renderModelList() {
+          var ul = $("modelList");
+          ul.innerHTML = "";
+          uploadedModels.forEach(function (mf) {
+            var li = document.createElement("li");
+            var name = document.createElement("span");
+            name.className = "fname"; name.textContent = mf.name;
+            var size = document.createElement("span");
+            size.className = "fsize mono"; size.textContent = fmtBytes(mf.size);
+            var use = document.createElement("button");
+            use.type = "button"; use.className = "chip";
+            var isActive = modelByKind.image === "up:" + mf.id || modelByKind.video === "up:" + mf.id || modelByKind.music === "up:" + mf.id;
+            use.setAttribute("aria-pressed", isActive ? "true" : "false");
+            use.textContent = isActive ? "Active" : "Use";
+            use.addEventListener("click", function () {
+              modelByKind.image = "up:" + mf.id; modelByKind.video = "up:" + mf.id; modelByKind.music = "up:" + mf.id;
+              renderModelChips(); renderModelList(); updateModelChip("video");
+            });
+            var del = document.createElement("button");
+            del.type = "button"; del.className = "iconbtn"; del.setAttribute("aria-label", "Remove model " + mf.name);
+            del.innerHTML = X_ICON;
+            del.addEventListener("click", function () {
+              uploadedModels = uploadedModels.filter(function (x) { return x.id !== mf.id; });
+              ["image", "video", "music"].forEach(function (k) {
+                if (modelByKind[k] === "up:" + mf.id) modelByKind[k] = k === "image" ? "sdxl" : k === "video" ? "svd" : "musicgen";
+              });
+              renderModelList(); renderModelChips(); updateModelChip("video");
+            });
+            li.appendChild(name); li.appendChild(size); li.appendChild(use); li.appendChild(del);
+            ul.appendChild(li);
+          });
+        }
+        function addModelFiles(files) {
+          for (var i = 0; i < files.length; i++) {
+            uploadedModels.push({ id: ++modelSeq, name: files[i].name, size: files[i].size });
+          }
+          if (files.length) {
+            modelByKind.image = "up:" + modelSeq; modelByKind.video = "up:" + modelSeq; modelByKind.music = "up:" + modelSeq;
+          }
+          renderModelList(); renderModelChips(); updateModelChip("video");
+        }
+        function wireDrop(el, handler) {
+          el.addEventListener("dragover", function (e) { e.preventDefault(); el.classList.add("drag"); });
+          el.addEventListener("dragleave", function () { el.classList.remove("drag"); });
+          el.addEventListener("drop", function (e) {
+            e.preventDefault(); el.classList.remove("drag");
+            if (e.dataTransfer && e.dataTransfer.files.length) handler(e.dataTransfer.files);
+          });
+        }
+        var modelInput = $("modelInput"), modelDrop = $("modelDrop");
+        modelDrop.addEventListener("click", function () { modelInput.click(); });
+        modelDrop.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); modelInput.click(); } });
+        modelInput.addEventListener("change", function () { addModelFiles(modelInput.files); modelInput.value = ""; });
+        wireDrop(modelDrop, addModelFiles);
+
+        /* ---------- references (unlimited) ---------- */
+        function renderRefs() {
+          var grid = $("refGrid");
+          grid.innerHTML = "";
+          $("refEmpty").hidden = refs.length > 0;
+          $("attachBar").hidden = refs.length === 0;
+          $("attachText").textContent = refs.length + (refs.length === 1 ? " reference attached" : " references attached");
+          refs.forEach(function (r) {
+            var d = document.createElement("div");
+            d.className = "refitem";
+            if (r.kind === "image") {
+              var img = document.createElement("img");
+              img.src = r.url; img.alt = r.name;
+              d.appendChild(img);
+            } else {
+              var v = document.createElement("video");
+              v.src = r.url; v.muted = true; v.playsInline = true; v.preload = "metadata";
+              d.appendChild(v);
+            }
+            var tag = document.createElement("span");
+            tag.className = "kind"; tag.textContent = r.kind === "image" ? "IMG" : "VID";
+            d.appendChild(tag);
+            var del = document.createElement("button");
+            del.type = "button"; del.className = "iconbtn"; del.setAttribute("aria-label", "Remove reference " + r.name);
+            del.innerHTML = X_ICON;
+            del.addEventListener("click", function () {
+              URL.revokeObjectURL(r.url);
+              refs = refs.filter(function (x) { return x.id !== r.id; });
+              renderRefs();
+            });
+            d.appendChild(del);
+            grid.appendChild(d);
+          });
+        }
+        function addRefFiles(files) {
+          for (var i = 0; i < files.length; i++) {
+            var f = files[i];
+            var kind = f.type.indexOf("video") === 0 ? "video" : (f.type.indexOf("image") === 0 ? "image" : null);
+            if (!kind) continue;
+            refs.push({ id: ++refSeq, kind: kind, name: f.name, size: f.size, url: URL.createObjectURL(f) });
+          }
+          renderRefs();
+        }
+        var refInput = $("refInput"), refDrop = $("refDrop");
+        refDrop.addEventListener("click", function () { refInput.click(); });
+        refDrop.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); refInput.click(); } });
+        refInput.addEventListener("change", function () { addRefFiles(refInput.files); refInput.value = ""; });
+        wireDrop(refDrop, addRefFiles);
+        $("attachBtn").addEventListener("click", function () { refInput.click(); });
+        $("attachClear").addEventListener("click", function () {
+          refs.forEach(function (r) { URL.revokeObjectURL(r.url); });
+          refs = [];
+          renderRefs();
+        });
+
+        /* ---------- settings wiring ---------- */
+        function wireChips(id, attr, cb) {
+          var box = $(id);
+          var btns = box.querySelectorAll("button[data-" + attr + "]");
+          btns.forEach(function (b) {
+            b.addEventListener("click", function () {
+              btns.forEach(function (x) { x.setAttribute("aria-pressed", "false"); });
+              b.setAttribute("aria-pressed", "true");
+              cb(b.getAttribute("data-" + attr));
+            });
+          });
+        }
+        wireChips("aspectChips", "aspect", function (v) { aspect = v; });
+        wireChips("batchChips", "batch", function (v) { batch = parseInt(v, 10) || 1; });
+        wireChips("styleChips", "style", function (v) { musicStyle = v; });
+        $("autoSwitch").addEventListener("click", function () {
+          autoContinue = !autoContinue;
+          this.setAttribute("aria-checked", autoContinue ? "true" : "false");
+        });
+        function targetSeconds() {
+          var h = parseInt($("durH").value, 10) || 0;
+          var m = parseInt($("durM").value, 10) || 0;
+          var s = parseInt($("durS").value, 10) || 0;
+          return Math.max(0, h * 3600 + m * 60 + s);
+        }
+        function setTarget(total) {
+          $("durH").value = Math.floor(total / 3600);
+          $("durM").value = Math.floor((total % 3600) / 60);
+          $("durS").value = total % 60;
+          updateSegPreview();
+        }
+        document.querySelectorAll(".presets button").forEach(function (b) {
+          b.addEventListener("click", function () { setTarget(parseInt(b.getAttribute("data-preset"), 10)); });
+        });
+        ["durH", "durM", "durS", "segLen"].forEach(function (id) {
+          $(id).addEventListener("input", updateSegPreview);
+          $(id).addEventListener("change", updateSegPreview);
+        });
+        function updateSegPreview() {
+          var total = targetSeconds();
+          var seg = parseInt($("segLen").value, 10) || 5;
+          var n = total > 0 ? Math.ceil(total / seg) : 0;
+          $("segPreview").textContent = total > 0
+            ? n.toLocaleString() + " segment" + (n === 1 ? "" : "s") + " of " + seg + "s · covers " + fmtDur(n * seg)
+            : "Set a target length above.";
+        }
+
+        /* ---------- chat thread ---------- */
+        var threadWrap = $("threadWrap"), messagesEl = $("messages");
+        function scrollThread() {
+          requestAnimationFrame(function () { threadWrap.scrollTop = threadWrap.scrollHeight; });
+        }
+        function hideWelcome() { $("welcome").hidden = true; }
+        function attachDelete(m, entry, labelText) {
+          var del = document.createElement("button");
+          del.type = "button";
+          del.className = "msgdel";
+          del.setAttribute("aria-label", "Delete this message — also removes it from memory");
+          del.title = "Delete message (also clears it from memory)";
+          del.innerHTML = TRASH_ICON;
+          del.addEventListener("click", function () {
+            if (entry) forget(entry.id);
+            if (m.parentNode) m.parentNode.removeChild(m);
+            if (!messagesEl.children.length) $("welcome").hidden = false;
+            scrollThread();
+          });
+          m.appendChild(del);
+          return del;
+        }
+        function addUserMsg(text) {
+          hideWelcome();
+          var entry = remember("user", text, "text");
+          var m = document.createElement("div");
+          m.className = "msg user";
+          m.setAttribute("data-mid", entry.id);
+          var b = document.createElement("div");
+          b.className = "bubble";
+          b.textContent = text;
+          if (refs.length) {
+            var rl = document.createElement("span");
+            rl.className = "refsline";
+            rl.textContent = "With " + refs.length + (refs.length === 1 ? " reference" : " references") + " attached";
+            b.appendChild(rl);
+          }
+          m.appendChild(b);
+          attachDelete(m, entry);
+          messagesEl.appendChild(m);
+          scrollThread();
+          return entry;
+        }
+        function addAssistantShell(kind, memText) {
+          hideWelcome();
+          var entry = remember("assistant", memText || "", kind || "text");
+          var m = document.createElement("div");
+          m.className = "msg assistant";
+          m.setAttribute("data-mid", entry.id);
+          var av = document.createElement("div");
+          av.className = "avatar"; av.innerHTML = SPARK_ICON; av.setAttribute("aria-hidden", "true");
+          var c = document.createElement("div");
+          c.className = "content";
+          c._memEntry = entry;
+          c._memEl = m;
+          m.appendChild(av); m.appendChild(c);
+          attachDelete(m, entry);
+          messagesEl.appendChild(m);
+          scrollThread();
+          return c;
+        }
+        function addAssistantText(text) {
+          var c = addAssistantShell("text", text);
+          var p = document.createElement("p");
+          p.textContent = text;
+          c.appendChild(p);
+          scrollThread();
+          return c;
+        }
+
+        /* ---------- intent parsing ---------- */
+        function detectType(text) {
+          var t = " " + text.toLowerCase() + " ";
+          if (/\b(video|movie|film|clip|animation|animate|timelapse|footage)\b/.test(t)) return "video";
+          if (/\b(music|song|songs|track|melody|beat|beats|audio|tune|jingle|soundtrack|anthem|instrumental|lo-?fi)\b/.test(t)) return "music";
+          if (/\b(image|images|picture|pictures|photo|photos|drawing|draw|painting|paint|poster|illustration|artwork|wallpaper|logo|portrait|sketch)\b/.test(t)) return "image";
+          /* Multilingual keywords (ES/FR/DE/PT/IT/TR/ID/RU/UK + script languages) */
+          if (/(vídeo|video|película|film|clips?|animación|видео|відео|ролик|фильм|فيديو|ویڈیو|वीडियो|ভিডিও|视频|動画|ビデオ|동영상|비디오|วิดีโอ|βίντεο)/.test(t)) return "video";
+          if (/(música|musica|musique|musik|canción|canzone|chanson|lied|şarkı|müzik|lagu|музык|музик|песн|пісн|موسيقى|أغنية|موسیقی|گانا|संगीत|गाना|গান|সঙ্গীত|音楽|曲|音楽|음악|노래|เพลง|ดนตรี|μουσική|τραγούδι|音乐|歌曲)/.test(t)) return "music";
+          if (/(imagen|foto|dibujo|pintura|image|photo|dessin|peinture|bild|foto|zeichnung|imagem|desenho|immagine|disegno|resim|fotoğraf|çizim|gambar|lukisan|картин|фото|рисун|зображен|صورة|رسم|تصویر|तस्वीर|छवि|ছবি|图片|图像|画|画像|絵|그림|사진|รูปภาพ|ภาพ|εικόνα|ζωγραφ)/.test(t)) return "image";
+          return null;
+        }
+        function extractDuration(text) {
+          var t = text.toLowerCase();
+          var total = 0, found = false, m;
+          var re = /(\d+(?:\.\d+)?)\s*(hours?|hrs?|h|minutes?|mins?|seconds?|secs?)\b/g;
+          while ((m = re.exec(t)) !== null) {
+            var v = parseFloat(m[1]), u = m[2];
+            if (u.charAt(0) === "h") total += v * 3600;
+            else if (u.charAt(0) === "m") total += v * 60;
+            else total += v;
+            found = true;
+          }
+          var re2 = /(\d+(?:\.\d+)?)\s*(min|sec)\b/g;
+          if (!found) {
+            while ((m = re2.exec(t)) !== null) {
+              total += m[2] === "min" ? parseFloat(m[1]) * 60 : parseFloat(m[1]);
+              found = true;
+            }
+          }
+          if (!found) {
+            /* Multilingual units: horas/heures/Stunden, minutos/minutes, segundos/secondes… */
+            var re3 = /(\d+(?:[.,]\d+)?)\s*(horas?|heures?|stunden?|ore|ora|saat|jam|ساعة|ساعات|घंटे|ঘণ্টা|시간|時間|小时|小時|часов|часа|час|годин|хвилин|минут|минуты|минуту|dakika|menit|minutos?|minuti|minutes?|minuten|دقيقة|دقائق|मिनट|মিনিট|分|분|segundos?|secondes?|sekunden|secondi|saniye|detik|ثانية|ثواني|सेकंड|সেকেন্ড|秒|초|секунд|секунды)/g;
+            while ((m = re3.exec(t)) !== null) {
+              var v2 = parseFloat(m[1].replace(",", ".")), u2 = m[2];
+              if (/(hora|heure|stund|ore|ora|saat|jam|ساعة|ساعات|घंटे|ঘণ্টা|시간|小時|小时|час|годин)/.test(u2) || u2 === "時間") total += v2 * 3600;
+              else if (/(segund|second|sekund|secondi|saniye|detik|ثاني|सेकंड|সেকেন্ড|秒|초|секунд)/.test(u2)) total += v2;
+              else total += v2 * 60;
+              found = true;
+            }
+          }
+          return found ? Math.round(total) : null;
+        }
+        function extractCount(text) {
+          var m = text.toLowerCase().match(/(\d+)\s+(images?|pictures?|photos?|versions?|variations?)/);
+          if (!m) return null;
+          var n = parseInt(m[1], 10);
+          return n >= 1 && n <= 4 ? n : null;
+        }
+        function extractMusicStyle(text) {
+          var t = text.toLowerCase();
+          if (/electronic|edm|techno|synthwave|dance/.test(t)) return "electronic";
+          if (/upbeat|happy|energetic|pop|funky|cheerful/.test(t)) return "upbeat";
+          if (/cinematic|epic|orchestral|dramatic|film score|soundtrack/.test(t)) return "cinematic";
+          if (/chill|lo-?fi|relax|calm|study|ambient|mellow|soft|jazz|smooth/.test(t)) return "chill";
+          return null;
+        }
+        var GEN_VERB = /\b(make|create|generate|draw|paint|produce|compose|render|design|give me|show me|i want|i need|can you|please|haz|crea|quiero|hacer|fais|crée|veux|faire|mach|erstelle|erstellen|will|faça|crie|quero|fazer|fai|creare|voglio|yap|oluştur|istiyorum|buatkan|buat|ingin|saya mau|сделай|создай|хочу|нарисуй|зроби|створи|хочу|اصنع|أنشئ|ارسم|أريد|بناؤ|بنائیں|چاہیے|बनाओ|बनाइए|चाहिए|বানাও|তৈরি|চাই|作って|作る|描いて|ほしい|만들어|그려|원해|สร้าง|วาด|อยาก|φτιάξε|δημιούργησε|θέλω|做|画|想要|生成|创建)\b/i;
+
+        /* ---------- canvas scene ---------- */
+        function sizeCanvasFor(canvas, type) {
+          var parts = aspect.split(":");
+          var ar = parseInt(parts[0], 10) / parseInt(parts[1], 10);
+          var base = type === "video" ? (parseInt($("vidQuality").value, 10) || 540) : (parseInt($("imgQuality").value, 10) || 768);
+          var w, h;
+          if (ar >= 1) { h = Math.min(base, 720); w = Math.round(h * ar); }
+          else { w = Math.min(base, 720); h = Math.round(w / ar); }
+          canvas.width = w; canvas.height = h;
+        }
+        var PALETTES = [
+          { sky: ["#f7b267", "#f4845f", "#5b2a49"], land: ["#7a3b4f", "#4a2438", "#2c1626"], sun: "#ffe8b0" },
+          { sky: ["#a8d8ea", "#5fa8c9", "#274b63"], land: ["#3d6b4f", "#274435", "#16241b"], sun: "#fff6d8" },
+          { sky: ["#ffd9a0", "#e88ca0", "#6b3a5d"], land: ["#8a5a44", "#54382a", "#2e1f18"], sun: "#ffedb5" },
+          { sky: ["#cfe8c8", "#7fb069", "#2d4a2f"], land: ["#4a6741", "#2f4429", "#1a2817"], sun: "#fffbe0" },
+          { sky: ["#f4e1c1", "#d9a05b", "#7c4a2d"], land: ["#a9713f", "#6e4525", "#402818"], sun: "#fff3cf" },
+          { sky: ["#bfe3dd", "#5aa897", "#274d43"], land: ["#386150", "#224236", "#12241d"], sun: "#f2ffe9" }
+        ];
+        function ridge(rand, w, baseY, amp, jag) {
+          var pts = [], n = 14;
+          for (var i = 0; i <= n; i++) pts.push({ x: (w / n) * i, y: baseY - rand() * amp + Math.sin(i * jag) * amp * 0.22 });
+          return pts;
+        }
+        function drawScene(canvas, seedBase, tGlobal, tLocal, reveal) {
+          var ctx = canvas.getContext("2d");
+          var w = canvas.width, h = canvas.height;
+          var rand = mulberry32(seedBase);
+          var pal = PALETTES[Math.floor(rand() * PALETTES.length)];
+          var g = ctx.createLinearGradient(0, 0, 0, h);
+          g.addColorStop(0, pal.sky[0]); g.addColorStop(0.55, pal.sky[1]); g.addColorStop(1, pal.sky[2]);
+          ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+          var sunX = w * (0.14 + 0.72 * tGlobal);
+          var sunY = h * 0.52 - Math.sin(tGlobal * Math.PI) * h * 0.3 + tLocal * 2;
+          var sg = ctx.createRadialGradient(sunX, sunY, 0, sunX, sunY, h * 0.24);
+          sg.addColorStop(0, "rgba(255,240,200,0.85)"); sg.addColorStop(1, "rgba(255,240,200,0)");
+          ctx.fillStyle = sg; ctx.fillRect(0, 0, w, h);
+          ctx.beginPath(); ctx.arc(sunX, sunY, h * 0.055, 0, Math.PI * 2);
+          ctx.fillStyle = pal.sun; ctx.fill();
+          if (reveal < 0.25) return;
+          var layers = [
+            { base: 0.66, amp: 0.13, col: pal.land[0], drift: 6 },
+            { base: 0.78, amp: 0.15, col: pal.land[1], drift: 14 },
+            { base: 0.9, amp: 0.12, col: pal.land[2], drift: 26 }
+          ];
+          layers.forEach(function (L, li) {
+            if (reveal < 0.25 + li * 0.2) return;
+            var r2 = mulberry32(seedBase + 101 + li * 77);
+            var pts = ridge(r2, w, h * L.base, h * L.amp, 1.3 + li);
+            ctx.beginPath();
+            ctx.moveTo(-L.drift * tGlobal, pts[0].y);
+            pts.forEach(function (p) { ctx.lineTo(p.x - L.drift * tGlobal, p.y); });
+            ctx.lineTo(w, h); ctx.lineTo(0, h); ctx.closePath();
+            ctx.fillStyle = L.col; ctx.fill();
+          });
+          if (reveal < 0.8) return;
+          var r3 = mulberry32(seedBase + 999);
+          ctx.fillStyle = "rgba(255,255,255,0.5)";
+          for (var i = 0; i < 26; i++) {
+            var px = (r3() * w + tLocal * (10 + r3() * 26)) % w;
+            var py = r3() * h * 0.55 + Math.sin(tLocal * 3 + i) * 3;
+            ctx.beginPath(); ctx.arc(px, py, 1 + r3() * 2.2, 0, Math.PI * 2); ctx.fill();
+          }
+          var tx = w * 0.68, ty = h * 0.9;
+          ctx.fillStyle = pal.land[2];
+          ctx.fillRect(tx - w * 0.016, ty - h * 0.3, w * 0.032, h * 0.3);
+          ctx.fillRect(tx - w * 0.024, ty - h * 0.33, w * 0.048, h * 0.035);
+          var beam = ctx.createRadialGradient(tx, ty - h * 0.31, 0, tx, ty - h * 0.31, w * 0.3);
+          beam.addColorStop(0, "rgba(255,246,200," + (0.35 + 0.3 * Math.sin(tLocal * 6)) + ")");
+          beam.addColorStop(1, "rgba(255,246,200,0)");
+          ctx.fillStyle = beam;
+          ctx.fillRect(0, 0, w, h);
+          ctx.fillStyle = "rgba(0,0,0,0.05)";
+          var r4 = mulberry32(seedBase + Math.floor(tLocal * 24));
+          for (var j = 0; j < 130; j++) ctx.fillRect(r4() * w, r4() * h, 1.6, 1.6);
+          if (gf.on && gf.useInGen && reveal >= 0.55) drawCompanionFigure(ctx, w, h, tLocal);
+        }
+        /* The companion, drawn into generated pictures and videos when enabled */
+        function drawCompanionFigure(ctx, w, h, tLocal) {
+          var s = h * 0.42;
+          var cx = w * 0.79;
+          var groundY = h * 0.95 + Math.sin(tLocal * 2.4) * s * 0.008;
+          var top = groundY - s;
+          var female = gf.gender === "female";
+          ctx.save();
+          ctx.fillStyle = female ? gf.skin : "#33415c";
+          ctx.fillRect(cx - s * 0.085, top + s * 0.60, s * 0.065, s * 0.36);
+          ctx.fillRect(cx + s * 0.02, top + s * 0.60, s * 0.065, s * 0.36);
+          ctx.fillStyle = "#20232a";
+          ctx.beginPath(); ctx.ellipse(cx - s * 0.05, groundY, s * 0.065, s * 0.022, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.ellipse(cx + s * 0.055, groundY, s * 0.065, s * 0.022, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = gf.skin; ctx.lineWidth = s * 0.05; ctx.lineCap = "round";
+          ctx.beginPath(); ctx.moveTo(cx - s * 0.15, top + s * 0.30); ctx.lineTo(cx - s * 0.21, top + s * 0.56); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(cx + s * 0.15, top + s * 0.30); ctx.lineTo(cx + s * 0.21, top + s * 0.56); ctx.stroke();
+          ctx.fillStyle = gf.outfit;
+          if (female) {
+            ctx.beginPath();
+            ctx.moveTo(cx - s * 0.11, top + s * 0.27);
+            ctx.lineTo(cx + s * 0.11, top + s * 0.27);
+            ctx.lineTo(cx + s * 0.19, top + s * 0.62);
+            ctx.lineTo(cx - s * 0.19, top + s * 0.62);
+            ctx.closePath(); ctx.fill();
+          } else {
+            ctx.fillRect(cx - s * 0.14, top + s * 0.27, s * 0.28, s * 0.34);
+          }
+          ctx.fillStyle = gf.skin;
+          ctx.beginPath(); ctx.arc(cx, top + s * 0.15, s * 0.145, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = gf.hair;
+          ctx.beginPath(); ctx.arc(cx, top + s * 0.125, s * 0.15, Math.PI, Math.PI * 2); ctx.fill();
+          if (female) {
+            ctx.fillRect(cx - s * 0.165, top + s * 0.10, s * 0.045, s * 0.24);
+            ctx.fillRect(cx + s * 0.12, top + s * 0.10, s * 0.045, s * 0.24);
+          }
+          ctx.fillStyle = "#26221f";
+          ctx.beginPath(); ctx.arc(cx - s * 0.05, top + s * 0.15, s * 0.014, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(cx + s * 0.05, top + s * 0.15, s * 0.014, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = "#26221f"; ctx.lineWidth = s * 0.012;
+          ctx.beginPath(); ctx.arc(cx, top + s * 0.185, s * 0.045, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
+          ctx.restore();
+        }
+        function drawMusicScene(canvas, seedBase, p, playing) {
+          var ctx = canvas.getContext("2d");
+          var w = canvas.width, h = canvas.height;
+          var rand = mulberry32(seedBase);
+          var pal = PALETTES[Math.floor(rand() * PALETTES.length)];
+          var g = ctx.createLinearGradient(0, 0, 0, h);
+          g.addColorStop(0, pal.sky[2]); g.addColorStop(1, pal.sky[1]);
+          ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+          var bars = 42, bw = w / bars;
+          var r2 = mulberry32(seedBase + 55);
+          var heights = [];
+          for (var i = 0; i < bars; i++) heights.push(0.25 + r2() * 0.75);
+          ctx.fillStyle = "rgba(255,255,255,0.85)";
+          for (var k = 0; k < bars; k++) {
+            var wave = playing ? (0.55 + 0.45 * Math.sin(p * 22 + k * 0.9)) : (0.3 + 0.7 * Math.min(1, p * bars / Math.max(k, 1)));
+            var bh = heights[k] * h * 0.62 * wave;
+            var x = k * bw + bw * 0.22, y = (h - bh) / 2;
+            ctx.beginPath();
+            if (ctx.roundRect) ctx.roundRect(x, y, bw * 0.56, bh, bw * 0.28); else ctx.rect(x, y, bw * 0.56, bh);
+            ctx.fill();
+          }
+        }
+
+        /* ---------- job engine (one job at a time) ---------- */
+        var RENDER_MS = 950;
+        var job = null;
+        function newJob(type) {
+          return {
+            running: true, paused: false, cancelled: false, waiting: false,
+            type: type, units: 0, done: 0, totalWeight: 1,
+            startAt: Date.now(), unitTimes: [], continueResolve: null,
+            segBlobs: [], masterRecorder: null, masterChunks: [], ui: null, _curP: 0
+          };
+        }
+        function overallFrac(curP) {
+          return (job.done + (curP || 0)) / job.totalWeight;
+        }
+        function etaSeconds(curP) {
+          var avg = RENDER_MS;
+          if (job.unitTimes.length) {
+            var sum = 0; job.unitTimes.forEach(function (x) { sum += x; });
+            avg = sum / job.unitTimes.length;
+          }
+          var leftUnits = job.units - job.done - (curP || 0);
+          var mergeMs = job.type === "video" ? 900 : 0;
+          return Math.max(0, (leftUnits * avg + mergeMs) / 1000);
+        }
+        function setProgress(ui, frac) {
+          var pct = Math.round(Math.max(0, Math.min(1, frac)) * 100);
+          ui.barFill.style.width = pct + "%";
+          ui.pct.textContent = pct + "%";
+          ui.barWrap.setAttribute("aria-valuenow", pct);
+        }
+        function tickStats(ui, curP) {
+          ui.eta.textContent = job && job.running ? fmtClock(etaSeconds(curP)) : "—";
+          if (job) ui.elapsed.textContent = fmtClock((Date.now() - job.startAt) / 1000);
+          if (job) ui.units.textContent = job.done + " / " + job.units;
+        }
+        function buildSegList(ui, type, units) {
+          ui.segList.innerHTML = ""; ui.segEls = {};
+          var big = units > 120;
+          ui.segSummary.hidden = !big;
+          ui.segList.hidden = big;
+          if (big) { ui.segSummary.textContent = "Large job — segments are counted in the stats above and merged as they finish."; return; }
+          for (var i = 0; i < units; i++) {
+            var li = document.createElement("li");
+            var nm = document.createElement("span");
+            nm.className = "sname";
+            nm.textContent = type === "video" ? "Segment " + (i + 1) : "Image " + (i + 1);
+            var badge = document.createElement("span");
+            badge.className = "badge"; badge.textContent = "Queued";
+            var dlWrap = document.createElement("span");
+            li.appendChild(nm); li.appendChild(dlWrap); li.appendChild(badge);
+            ui.segList.appendChild(li);
+            ui.segEls[i] = { badge: badge, dlWrap: dlWrap };
+          }
+        }
+        function setSegState(ui, i, state, blob) {
+          var el = ui.segEls[i]; if (!el) return;
+          el.badge.className = "badge" + (state === "Generating" ? " working" : state === "Done" ? " done" : "");
+          el.badge.textContent = state;
+          if (state === "Done" && blob) {
+            var a = document.createElement("a");
+            a.className = "dl"; a.href = URL.createObjectURL(blob);
+            a.download = (job.type === "video" ? "segment-" + (i + 1) + ".webm" : "image-" + (i + 1) + ".png");
+            a.innerHTML = DL_ICON + "Save";
+            el.dlWrap.innerHTML = ""; el.dlWrap.appendChild(a);
+          }
+        }
+        function animateUnit(j, durationMs, onFrame) {
+          return new Promise(function (resolve) {
+            var elapsed = 0, last = performance.now();
+            function frame(now) {
+              if (j.cancelled) { resolve(false); return; }
+              var dt = now - last; last = now;
+              if (!j.paused) elapsed += dt;
+              var p = Math.min(1, elapsed / durationMs);
+              onFrame(p);
+              if (p >= 1) { resolve(true); return; }
+              requestAnimationFrame(frame);
+            }
+            requestAnimationFrame(frame);
+          });
+        }
+        function pickMime() {
+          if (!window.MediaRecorder) return null;
+          var opts = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm", ""];
+          for (var i = 0; i < opts.length; i++) {
+            try { if (!opts[i] || MediaRecorder.isTypeSupported(opts[i])) return opts[i]; } catch (e) {}
+          }
+          return "";
+        }
+        function recordSegment(j, stream, mime, durationMs, drawFn) {
+          return new Promise(function (resolve) {
+            if (!window.MediaRecorder || !stream) {
+              animateUnit(j, durationMs, drawFn).then(function (ok) { resolve(ok ? { blob: null } : null); });
+              return;
+            }
+            var chunks = [], rec;
+            try { rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined); }
+            catch (e) { animateUnit(j, durationMs, drawFn).then(function (ok) { resolve(ok ? { blob: null } : null); }); return; }
+            rec.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
+            var stopped = new Promise(function (res) { rec.onstop = res; });
+            rec.start(200);
+            animateUnit(j, durationMs, drawFn).then(function (ok) {
+              try { rec.stop(); } catch (e) {}
+              stopped.then(function () {
+                if (!ok) { resolve(null); return; }
+                resolve({ blob: chunks.length ? new Blob(chunks, { type: rec.mimeType || "video/webm" }) : null });
+              });
+            });
+          });
+        }
+
+        /* Build the progress UI inside an assistant message */
+        function buildJobUI(content, type, withSegList) {
+          var ui = { segEls: {} };
+          var intro = document.createElement("p");
+          intro.textContent = type === "video" ? "Here’s your video — creating it now:" : type === "music" ? "Composing your track:" : "Here you go — creating your picture" + (job && job.units > 1 ? "s" : "") + ":";
+          content.appendChild(intro);
+          var stage = document.createElement("div");
+          stage.className = "stage";
+          var canvas = document.createElement("canvas");
+          stage.appendChild(canvas);
+          content.appendChild(stage);
+          ui.stage = stage; ui.canvas = canvas;
+          var meta = document.createElement("div");
+          meta.className = "genmeta";
+          ui.status = document.createElement("span"); ui.status.className = "st"; ui.status.textContent = "Starting…";
+          ui.pct = document.createElement("span"); ui.pct.className = "pct"; ui.pct.textContent = "0%";
+          meta.appendChild(ui.status); meta.appendChild(ui.pct);
+          content.appendChild(meta);
+          var barWrap = document.createElement("div");
+          barWrap.className = "bar"; barWrap.setAttribute("role", "progressbar");
+          barWrap.setAttribute("aria-label", "Generation progress");
+          barWrap.setAttribute("aria-valuemin", "0"); barWrap.setAttribute("aria-valuemax", "100"); barWrap.setAttribute("aria-valuenow", "0");
+          ui.barFill = document.createElement("div");
+          barWrap.appendChild(ui.barFill);
+          content.appendChild(barWrap);
+          ui.barWrap = barWrap;
+          var stats = document.createElement("div");
+          stats.className = "stats";
+          function stat(k) {
+            var d = document.createElement("div"); d.className = "stat";
+            var kk = document.createElement("div"); kk.className = "k"; kk.textContent = k;
+            var vv = document.createElement("div"); vv.className = "v"; vv.textContent = "—";
+            d.appendChild(kk); d.appendChild(vv); stats.appendChild(d);
+            return vv;
+          }
+          ui.eta = stat("Time remaining");
+          ui.elapsed = stat("Elapsed"); ui.elapsed.textContent = "0:00";
+          ui.units = stat(type === "video" ? "Segments" : type === "music" ? "Sections" : "Images"); ui.units.textContent = "0 / 0";
+          ui.target = stat("Target");
+          content.appendChild(stats);
+          var btns = document.createElement("div");
+          btns.className = "jobbtns";
+          ui.pauseBtn = document.createElement("button");
+          ui.pauseBtn.type = "button";
+          ui.pauseBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg><span>Pause</span>';
+          ui.continueBtn = document.createElement("button");
+          ui.continueBtn.type = "button"; ui.continueBtn.className = "primary"; ui.continueBtn.hidden = true;
+          ui.continueBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg><span>Continue</span>';
+          ui.cancelBtn = document.createElement("button");
+          ui.cancelBtn.type = "button"; ui.cancelBtn.className = "danger";
+          ui.cancelBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg><span>Cancel</span>';
+          btns.appendChild(ui.pauseBtn); btns.appendChild(ui.continueBtn); btns.appendChild(ui.cancelBtn);
+          content.appendChild(btns);
+          ui.btns = btns;
+          if (type === "music") ui.pauseBtn.hidden = true;
+          ui.segSummary = document.createElement("p");
+          ui.segSummary.className = "sub"; ui.segSummary.hidden = true;
+          content.appendChild(ui.segSummary);
+          ui.segList = document.createElement("ul");
+          ui.segList.className = "seglist";
+          if (!withSegList) ui.segList.hidden = true;
+          content.appendChild(ui.segList);
+          ui.results = document.createElement("div");
+          content.appendChild(ui.results);
+          ui.pauseBtn.addEventListener("click", function () {
+            if (!job || !job.running) return;
+            job.paused = !job.paused;
+            ui.pauseBtn.querySelector("span").textContent = job.paused ? "Resume" : "Pause";
+            try {
+              if (job.masterRecorder && job.masterRecorder.state !== "inactive") {
+                if (job.paused && job.masterRecorder.pause) job.masterRecorder.pause();
+                if (!job.paused && job.masterRecorder.resume) job.masterRecorder.resume();
+              }
+            } catch (e) {}
+            if (job.paused) ui.status.textContent = "Paused";
+          });
+          ui.cancelBtn.addEventListener("click", function () {
+            if (!job) return;
+            job.cancelled = true;
+            if (job.continueResolve) { var r = job.continueResolve; job.continueResolve = null; r(); }
+          });
+          ui.continueBtn.addEventListener("click", function () {
+            if (job && job.continueResolve) {
+              job.waiting = false;
+              ui.continueBtn.hidden = true;
+              ui.pauseBtn.hidden = false;
+              var r = job.continueResolve; job.continueResolve = null; r();
+            }
+          });
+          scrollThread();
+          return ui;
+        }
+        function waitForContinue(j, ui) {
+          return new Promise(function (resolve) {
+            j.waiting = true;
+            j.continueResolve = resolve;
+            ui.continueBtn.hidden = false;
+            ui.pauseBtn.hidden = true;
+            ui.status.textContent = j.type === "video" ? "Paused between segments — auto-continue is off" : "Paused between images — auto-continue is off";
+          });
+        }
+        function finishJobUI(ui) {
+          ui.btns.hidden = true;
+          scrollThread();
+        }
+
+        /* ---------- video & image generation ---------- */
+        async function runVisualJob(type, promptText) {
+          var isVideo = type === "video";
+          var seedText = $("seed").value.trim();
+          var seedBase = hashStr(promptText + "|" + (seedText || "random-" + Date.now()));
+          var total = isVideo ? (extractDuration(promptText) || targetSeconds()) : 0;
+          if (isVideo && total <= 0) total = 30;
+          var count = isVideo ? null : (extractCount(promptText) || batch);
+          var segLen = parseInt($("segLen").value, 10) || 5;
+
+          job = newJob(type);
+          job.units = isVideo ? Math.ceil(total / segLen) : count;
+          job.totalWeight = job.units + (isVideo ? 1 : 0);
+          job.storeSegments = job.units <= 120;
+
+          var content = addAssistantShell(type, promptText);
+          var ui = buildJobUI(content, type, true);
+          job.ui = ui;
+          sizeCanvasFor(ui.canvas, type);
+          drawScene(ui.canvas, seedBase, 0, 0, 0.1);
+          buildSegList(ui, type, job.units);
+          setProgress(ui, 0); tickStats(ui, 0);
+          ui.target.textContent = isVideo ? fmtClock(total) : job.units + (job.units === 1 ? " image" : " images");
+          ui.status.textContent = (isVideo ? "Creating video · " : "Creating image · ") + modelLabel(activeModelFor(type)) +
+            (gf.on && gf.useInGen ? " · featuring " + gf.name : "") +
+            (refs.length ? " · " + refs.length + " reference" + (refs.length === 1 ? "" : "s") : "");
+          scrollThread();
+
+          var stream = null, mime = null;
+          if (isVideo && ui.canvas.captureStream) {
+            try { stream = ui.canvas.captureStream(30); } catch (e) { stream = null; }
+            mime = pickMime();
+            if (stream && window.MediaRecorder) {
+              job.masterChunks = [];
+              try {
+                job.masterRecorder = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+                job.masterRecorder.ondataavailable = function (e) { if (e.data && e.data.size) job.masterChunks.push(e.data); };
+                job.masterRecorder.start(250);
+              } catch (e) { job.masterRecorder = null; }
+            }
+          }
+          var statTimer = setInterval(function () { if (job) tickStats(ui, job._curP || 0); }, 500);
+
+          for (var i = 0; i < job.units; i++) {
+            if (job.cancelled) break;
+            setSegState(ui, i, "Generating");
+            ui.status.textContent = isVideo
+              ? "Generating segment " + (i + 1) + " of " + job.units + (autoContinue ? " · auto-continue on" : "")
+              : "Generating image " + (i + 1) + " of " + job.units;
+            var unitStart = performance.now();
+            var unitSeed = seedBase + i * 131;
+            var segCovered = isVideo ? Math.min(segLen, total - i * segLen) : 0;
+            var globalMid = isVideo ? ((i * segLen + segCovered / 2) / Math.max(total, 1)) : (job.units === 1 ? 0.5 : i / (job.units - 1));
+            var draw = (function (uSeed, gMid, idx, cnt, canvas) {
+              return function (p) {
+                if (job) job._curP = p;
+                var g = isVideo ? Math.min(1, (idx + p) / cnt) : gMid;
+                drawScene(canvas, uSeed, g, p, isVideo ? 1 : (0.15 + p * 0.85));
+                if (job) { setProgress(ui, overallFrac(p)); tickStats(ui, p); }
+              };
+            })(unitSeed, globalMid, i, job.units, ui.canvas);
+
+            var ok = true;
+            if (isVideo) {
+              var res = await recordSegment(job, stream, mime, RENDER_MS, draw);
+              ok = !!res;
+              if (ok && res.blob && job.storeSegments) { job.segBlobs[i] = res.blob; setSegState(ui, i, "Done", res.blob); }
+              else if (ok) setSegState(ui, i, "Done", null);
+            } else {
+              ok = await animateUnit(job, RENDER_MS + 350, draw);
+              if (ok) {
+                var pngBlob = await new Promise(function (r) { ui.canvas.toBlob(r, "image/png"); });
+                if (pngBlob) {
+                  if (job.storeSegments) job.segBlobs[i] = pngBlob;
+                  addImageResult(ui, i, pngBlob);
+                  setSegState(ui, i, "Done", pngBlob);
+                } else setSegState(ui, i, "Done", null);
+              }
+            }
+            if (!ok || job.cancelled) { setSegState(ui, i, "Queued"); break; }
+            job.unitTimes.push(performance.now() - unitStart);
+            job.done++;
+            job._curP = 0;
+            setProgress(ui, overallFrac(0)); tickStats(ui, 0);
+            if (i < job.units - 1 && !autoContinue && !job.cancelled) {
+              await waitForContinue(job, ui);
+              if (job.cancelled) break;
+              ui.status.textContent = "Continuing…";
+            }
+          }
+
+          clearInterval(statTimer);
+          var elapsedStr = fmtClock((Date.now() - job.startAt) / 1000);
+
+          if (job.cancelled) {
+            if (job.masterRecorder && job.masterRecorder.state !== "inactive") { try { job.masterRecorder.stop(); } catch (e) {} }
+            job.masterRecorder = null;
+            ui.status.textContent = "Cancelled — partial work kept above";
+            setProgress(ui, overallFrac(0));
+          } else if (isVideo) {
+            ui.status.textContent = "Merging " + job.units + " segment" + (job.units === 1 ? "" : "s") + " into the final video…";
+            var mergeStart = performance.now();
+            var jref = job;
+            await animateUnit(job, 900, function (p) {
+              setProgress(ui, (jref.units + p) / jref.totalWeight);
+              drawScene(ui.canvas, seedBase, 1, p, 1);
+            });
+            var finalBlob = null;
+            if (job.masterRecorder) {
+              var stoppedMaster = new Promise(function (r) { job.masterRecorder.onstop = r; });
+              try { job.masterRecorder.stop(); } catch (e) {}
+              await stoppedMaster;
+              if (job.masterChunks.length) finalBlob = new Blob(job.masterChunks, { type: job.masterRecorder.mimeType || "video/webm" });
+              job.masterRecorder = null;
+            }
+            if (!finalBlob && job.segBlobs.length) {
+              var parts = job.segBlobs.filter(Boolean);
+              if (parts.length) finalBlob = new Blob(parts, { type: parts[0].type || "video/webm" });
+            }
+            job.done = job.units;
+            setProgress(ui, 1); tickStats(ui, 0);
+            ui.eta.textContent = "0:00";
+            if (finalBlob) {
+              showFinalVideo(ui, finalBlob, total);
+              ui.status.textContent = "Done in " + elapsedStr + " · merge took " + fmtDur((performance.now() - mergeStart) / 1000);
+            } else {
+              ui.status.textContent = "Done — preview only (this browser cannot record video)";
+            }
+          } else {
+            setProgress(ui, 1);
+            ui.eta.textContent = "0:00";
+            ui.status.textContent = "Done in " + elapsedStr + " · " + job.done + (job.done === 1 ? " image" : " images") + " ready above";
+          }
+          gfReact(job.cancelled ? "neutral" : "happy", 4000);
+          job.running = false;
+          finishJobUI(ui);
+          job = null;
+        }
+
+        function showFinalVideo(ui, blob, targetSec) {
+          var url = URL.createObjectURL(blob);
+          var vid = document.createElement("video");
+          vid.className = "out"; vid.controls = true; vid.playsInline = true; vid.src = url;
+          ui.canvas.hidden = true;
+          ui.stage.appendChild(vid);
+          var box = document.createElement("div");
+          box.className = "finalbox";
+          var ft = document.createElement("div");
+          ft.className = "ft";
+          ft.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span>Final merged video ready</span>';
+          var meta = document.createElement("p");
+          meta.textContent = "Target length " + fmtDur(targetSec) + " · " + (job ? job.units : 0) + " segments merged · file " + fmtBytes(blob.size) + " (WebM).";
+          var a = document.createElement("a");
+          a.className = "dl"; a.href = url;
+          a.setAttribute("download", "final-video-" + fmtDur(targetSec).replace(/\s+/g, "") + ".webm");
+          a.innerHTML = DL_ICON + "Download final video";
+          box.appendChild(ft); box.appendChild(meta); box.appendChild(a);
+          ui.results.appendChild(box);
+        }
+        function addImageResult(ui, i, blob) {
+          var url = URL.createObjectURL(blob);
+          var grid = ui.results.querySelector(".imgresults");
+          if (!grid) { grid = document.createElement("div"); grid.className = "imgresults"; ui.results.appendChild(grid); }
+          var fig = document.createElement("figure");
+          var img = document.createElement("img");
+          img.src = url; img.alt = "Generated image " + (i + 1);
+          var cap = document.createElement("figcaption");
+          var label = document.createElement("span");
+          label.textContent = "Image " + (i + 1) + " · " + fmtBytes(blob.size);
+          var a = document.createElement("a");
+          a.className = "dl"; a.href = url; a.download = "generated-image-" + (i + 1) + ".png";
+          a.innerHTML = DL_ICON + "Save PNG";
+          cap.appendChild(label); cap.appendChild(a);
+          fig.appendChild(img); fig.appendChild(cap);
+          grid.appendChild(fig);
+          scrollThread();
+        }
+
+        /* ---------- music generation (Web Audio) ---------- */
+        function bufferToWav(buffer) {
+          var numCh = Math.min(2, buffer.numberOfChannels);
+          var sr = buffer.sampleRate;
+          var len = buffer.length * numCh * 2 + 44;
+          var ab = new ArrayBuffer(len);
+          var v = new DataView(ab);
+          function ws(off, s) { for (var i = 0; i < s.length; i++) v.setUint8(off + i, s.charCodeAt(i)); }
+          ws(0, "RIFF"); v.setUint32(4, len - 8, true); ws(8, "WAVE"); ws(12, "fmt ");
+          v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, numCh, true);
+          v.setUint32(24, sr, true); v.setUint32(28, sr * numCh * 2, true);
+          v.setUint16(32, numCh * 2, true); v.setUint16(34, 16, true);
+          ws(36, "data"); v.setUint32(40, len - 44, true);
+          var chans = [];
+          for (var c = 0; c < numCh; c++) chans.push(buffer.getChannelData(c));
+          var off = 44;
+          for (var i = 0; i < buffer.length; i++) {
+            for (var ch = 0; ch < numCh; ch++) {
+              var s = Math.max(-1, Math.min(1, chans[ch][i]));
+              v.setInt16(off, s < 0 ? s * 32768 : s * 32767, true);
+              off += 2;
+            }
+          }
+          return new Blob([ab], { type: "audio/wav" });
+        }
+        function composeMusic(seedBase, style, durationSec) {
+          var AC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+          var sr = 44100;
+          var ctx = new AC(2, Math.ceil(sr * durationSec), sr);
+          var rand = mulberry32(seedBase);
+          var styles = {
+            chill: { tempo: 74, minor: true, wave: "sine", bright: 1200 },
+            upbeat: { tempo: 118, minor: false, wave: "triangle", bright: 3200 },
+            cinematic: { tempo: 84, minor: true, wave: "sawtooth", bright: 1800 },
+            electronic: { tempo: 124, minor: true, wave: "square", bright: 4000 }
+          };
+          var st = styles[style] || styles.chill;
+          var beat = 60 / st.tempo, barDur = beat * 4;
+          var roots = [130.81, 146.83, 174.61, 196.00, 220.00];
+          var root = roots[Math.floor(rand() * roots.length)];
+          var prog = st.minor ? [0, 8, 3, 10] : [0, 7, 9, 5];
+          var progMinor = st.minor ? [true, false, false, false] : [false, false, true, false];
+          var penta = st.minor ? [0, 3, 5, 7, 10] : [0, 2, 4, 7, 9];
+          var master = ctx.createGain(); master.gain.value = 0.9;
+          var filter = ctx.createBiquadFilter(); filter.type = "lowpass"; filter.frequency.value = st.bright;
+          master.connect(filter); filter.connect(ctx.destination);
+          function tone(freq, t0, dur, type, peak, dest) {
+            var o = ctx.createOscillator(); o.type = type; o.frequency.value = freq;
+            var gn = ctx.createGain();
+            gn.gain.setValueAtTime(0.0001, t0);
+            gn.gain.exponentialRampToValueAtTime(peak, t0 + Math.min(0.08, dur * 0.2));
+            gn.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+            o.connect(gn); gn.connect(dest || master);
+            o.start(t0); o.stop(t0 + dur + 0.05);
+          }
+          function kick(t0) {
+            var o = ctx.createOscillator(); o.type = "sine";
+            o.frequency.setValueAtTime(130, t0);
+            o.frequency.exponentialRampToValueAtTime(42, t0 + 0.12);
+            var gn = ctx.createGain();
+            gn.gain.setValueAtTime(0.5, t0);
+            gn.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.16);
+            o.connect(gn); gn.connect(master);
+            o.start(t0); o.stop(t0 + 0.2);
+          }
+          var noiseLen = Math.floor(sr * 0.05);
+          var noiseBuf = ctx.createBuffer(1, noiseLen, sr);
+          var nd = noiseBuf.getChannelData(0);
+          for (var ni = 0; ni < noiseLen; ni++) nd[ni] = Math.random() * 2 - 1;
+          function hat(t0, vol) {
+            var src = ctx.createBufferSource(); src.buffer = noiseBuf;
+            var hp = ctx.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 7000;
+            var gn = ctx.createGain(); gn.gain.value = vol;
+            src.connect(hp); hp.connect(gn); gn.connect(master);
+            src.start(t0); src.stop(t0 + 0.05);
+          }
+          var bars = Math.ceil(durationSec / barDur);
+          for (var b = 0; b < bars; b++) {
+            var bt = b * barDur;
+            if (bt >= durationSec) break;
+            var semi = prog[b % 4], isMin = progMinor[b % 4];
+            var chordRoot = root * Math.pow(2, semi / 12);
+            var third = isMin ? 3 : 4;
+            [0, third, 7, 12].forEach(function (iv) {
+              tone(chordRoot * 2 * Math.pow(2, iv / 12), bt, Math.min(barDur, durationSec - bt), "triangle", 0.045);
+            });
+            for (var q = 0; q < 4; q++) {
+              var qt = bt + q * beat;
+              if (qt >= durationSec) break;
+              tone(chordRoot, qt, beat * 0.9, "sine", 0.15);
+              if (style === "upbeat" || style === "electronic") { kick(qt); hat(qt + beat / 2, 0.05); }
+              else if (style === "cinematic" && q === 0) kick(qt);
+              else if (style === "chill" && q % 2 === 1) hat(qt, 0.02);
+            }
+          }
+          var step = beat / 2, steps = Math.floor(durationSec / step);
+          var idx = 4;
+          for (var s2 = 0; s2 < steps; s2++) {
+            if (rand() < 0.22) continue;
+            idx += Math.floor(rand() * 5) - 2;
+            if (idx < 0) idx = 0;
+            if (idx > 9) idx = 9;
+            var oct = idx >= 5 ? 4 : 2;
+            var semi2 = penta[idx % 5];
+            var f = root * oct * Math.pow(2, semi2 / 12);
+            tone(f, s2 * step, step * 1.4, st.wave, 0.11);
+          }
+          return { promise: ctx.startRendering(), tempo: st.tempo };
+        }
+
+        async function runMusicJob(promptText) {
+          var seedText = $("seed").value.trim();
+          var seedBase = hashStr(promptText + "|" + (seedText || "random-" + Date.now()));
+          var style = extractMusicStyle(promptText) || musicStyle;
+          var parsed = extractDuration(promptText);
+          var durationSec = parsed ? Math.max(5, Math.min(180, parsed)) : parseInt($("musicLen").value, 10) || 30;
+          var capped = parsed && parsed > 180;
+
+          job = newJob("music");
+          var sections = Math.max(2, Math.round(durationSec / 10));
+          job.units = sections;
+          job.totalWeight = sections;
+
+          var content = addAssistantShell("music", promptText);
+          var ui = buildJobUI(content, "music", false);
+          job.ui = ui;
+          ui.canvas.width = 640; ui.canvas.height = 360;
+          drawMusicScene(ui.canvas, seedBase, 0, false);
+          setProgress(ui, 0); tickStats(ui, 0);
+          ui.units.textContent = "0 / " + sections;
+          ui.target.textContent = fmtClock(durationSec);
+          ui.status.textContent = "Composing · " + style + " · " + modelLabel(activeModelFor("music")) + (capped ? " · capped at 3 min in this tab" : "");
+          scrollThread();
+
+          var statTimer = setInterval(function () { if (job) tickStats(ui, job._curP || 0); }, 500);
+          var render = composeMusic(seedBase, style, durationSec);
+          var animDone = animateUnit(job, 2100, function (p) {
+            job._curP = p * sections;
+            drawMusicScene(ui.canvas, seedBase, p, true);
+            setProgress(ui, p * 0.92);
+            ui.units.textContent = Math.floor(p * sections) + " / " + sections;
+          });
+          var buffer = null;
+          try { buffer = await render.promise; } catch (e) { buffer = null; }
+          await animDone;
+          clearInterval(statTimer);
+
+          if (job.cancelled) {
+            ui.status.textContent = "Cancelled";
+            job.running = false; finishJobUI(ui); job = null;
+            return;
+          }
+          if (!buffer) {
+            ui.status.textContent = "Sorry — audio rendering isn’t available in this browser.";
+            job.running = false; finishJobUI(ui); job = null;
+            return;
+          }
+          var wav = bufferToWav(buffer);
+          var url = URL.createObjectURL(wav);
+          job.done = sections;
+          setProgress(ui, 1);
+          ui.eta.textContent = "0:00";
+          ui.units.textContent = sections + " / " + sections;
+          ui.status.textContent = "Done in " + fmtClock((Date.now() - job.startAt) / 1000) + " · your track is ready";
+          ui.canvas.hidden = true;
+          var wrap = document.createElement("div");
+          wrap.className = "audiowrap";
+          var au = document.createElement("audio");
+          au.controls = true; au.src = url;
+          wrap.appendChild(au);
+          ui.stage.appendChild(wrap);
+          var box = document.createElement("div");
+          box.className = "finalbox";
+          var ft = document.createElement("div");
+          ft.className = "ft";
+          ft.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span>Your track is ready</span>';
+          var meta = document.createElement("p");
+          meta.textContent = "Style " + style + " · " + render.tempo + " BPM · length " + fmtDur(durationSec) + " · file " + fmtBytes(wav.size) + " (WAV).";
+          var a = document.createElement("a");
+          a.className = "dl"; a.href = url; a.download = "generated-song.wav";
+          a.innerHTML = DL_ICON + "Download song";
+          box.appendChild(ft); box.appendChild(meta); box.appendChild(a);
+          ui.results.appendChild(box);
+          gfReact("happy", 4000);
+          job.running = false;
+          finishJobUI(ui);
+          job = null;
+        }
+
+        /* ---------- conversation handling ---------- */
+        function startGeneration(type, promptText) {
+          if (job && job.running) {
+            addAssistantText(t("busy"));
+            return;
+          }
+          gfReact("excited", 5000);
+          updateModelChip(type);
+          if (type === "music") runMusicJob(promptText);
+          else runVisualJob(type, promptText);
+        }
+        function askWhichKind(promptText) {
+          var c = addAssistantShell("text", t("ask"));
+          var p = document.createElement("p");
+          p.textContent = t("ask");
+          c.appendChild(p);
+          var row = document.createElement("div");
+          row.className = "quickrow";
+          [["image", t("picture")], ["video", t("video")], ["music", t("music")]].forEach(function (pair) {
+            /* pair[0] is the kind key, pair[1] is the translated label */
+            var b = document.createElement("button");
+            b.type = "button"; b.textContent = pair[1];
+            b.addEventListener("click", function () {
+              row.querySelectorAll("button").forEach(function (x) { x.disabled = true; });
+              startGeneration(pair[0], promptText);
+            });
+            row.appendChild(b);
+          });
+          c.appendChild(row);
+          scrollThread();
+        }
+        function handleUserText(text) {
+          setLanguageFrom(text);
+          addUserMsg(text);
+          gfReact("thinking", 2600);
+          if (job && job.running) {
+            addAssistantText(t("busy"));
+            return;
+          }
+          var type = tool !== "auto" ? tool : detectType(text);
+          if (type) { startGeneration(type, text); return; }
+          if (GEN_VERB.test(text)) { askWhichKind(text); return; }
+          /* If they refer back to earlier messages, answer from unlimited memory */
+          if (memory.length > 2 && /\b(remember|earlier|before|previous|last|that|it|again|continue|memoria|recuerda|souviens|erinner|lembra|ricorda|помни|раньше|याद|মনে|یاد|hatırla|ingat|จำ)\b/i.test(text)) {
+            var prev = memory.slice(0, -1).filter(function (e) { return e.role === "user"; }).slice(-1)[0];
+            if (prev && prev.text !== text) { startGeneration(detectType(prev.text) || "image", prev.text); return; }
+          }
+          addAssistantText(t("help"));
+        }
+
+        /* ---------- composer ---------- */
+        var input = $("composerInput"), sendBtn = $("sendBtn");
+        function autoGrow() {
+          input.style.height = "auto";
+          input.style.height = Math.min(input.scrollHeight, 140) + "px";
+          sendBtn.disabled = input.value.trim().length === 0;
+        }
+        input.addEventListener("input", autoGrow);
+        input.addEventListener("keydown", function (e) {
+          if (e.key === "Enter" && !e.shiftKey) {
+            e.preventDefault();
+            $("composerForm").requestSubmit();
+          }
+        });
+        $("composerForm").addEventListener("submit", function (e) {
+          e.preventDefault();
+          var text = input.value.trim();
+          if (!text) return;
+          input.value = "";
+          autoGrow();
+          handleUserText(text);
+          input.focus();
+        });
+        document.querySelectorAll(".sugg button").forEach(function (b) {
+          b.addEventListener("click", function () {
+            handleUserText(b.getAttribute("data-sugg"));
+          });
+        });
+        function clearAllChatAndMemory() {
+          if (job && job.running) {
+            job.cancelled = true;
+            if (job.continueResolve) { var r = job.continueResolve; job.continueResolve = null; r(); }
+            if (job.masterRecorder && job.masterRecorder.state !== "inactive") { try { job.masterRecorder.stop(); } catch (e) {} }
+            job = null;
+          }
+          memory = [];
+          updateMemoryStatus();
+          messagesEl.innerHTML = "";
+          $("welcome").hidden = false;
+          threadWrap.scrollTop = 0;
+        }
+        $("newChatBtn").addEventListener("click", function () {
+          clearAllChatAndMemory();
+          input.focus();
+        });
+        /* Clear = two taps (no native confirm in this shell): first tap arms, second clears */
+        function wireClear(btn, labelEl, defaultLabel) {
+          if (!btn) return;
+          var armed = false, timer = null;
+          function disarm() {
+            armed = false;
+            btn.classList.remove("armed");
+            if (labelEl) labelEl.textContent = defaultLabel;
+            else if (btn.id === "clearMemoryBtn2") btn.textContent = defaultLabel;
+            if (timer) { clearTimeout(timer); timer = null; }
+          }
+          btn.addEventListener("click", function () {
+            if (!armed) {
+              armed = true;
+              btn.classList.add("armed");
+              if (labelEl) labelEl.textContent = "Tap again to clear";
+              else btn.textContent = "Tap again to clear all";
+              timer = setTimeout(disarm, 3500);
+              return;
+            }
+            disarm();
+            clearAllChatAndMemory();
+            setSettings(false);
+            input.focus();
+          });
+        }
+        wireClear($("clearMemoryBtn"), $("clearMemoryLabel"), "Clear");
+        wireClear($("clearMemoryBtn2"), null, "Clear memory");
+
+        /* ---------- companion engine (girlfriend mode) ---------- */
+        var GF_HAIRS = ["#8a4b2a", "#3a2a20", "#151312", "#c96f2e", "#e3b23c", "#b03a5b", "#5b7fa6", "#7a4a8c"];
+        var GF_OUTFITS = ["#e79ec0", "#7fb2e5", "#e5736b", "#7fc98a", "#f2c14e", "#9a86d6", "#f0f0f0", "#3a3f4a"];
+        var GF_SKINS = ["#ffe3c2", "#f6cfae", "#e8b48c", "#c98d5f", "#9c6639", "#6f4423"];
+        var GF_MOODS = {
+          neutral: ["NEUTRAL", "neutral"], smile: ["HAPPY", "smile"], happy: ["HAPPY", "happy"],
+          excited: ["EXCITED", "excited"], thinking: ["THINKING", "thinking"], curious: ["CURIOUS", "look"],
+          shy: ["SHY", "shy"], surprised: ["SURPRISED", "surprised"], sleepy: ["SLEEPY", "sleepy"],
+          listening: ["LISTENING", "look"]
+        };
+        function gfAvatarSVG() {
+          var female = gf.gender === "female";
+          var skin = gf.skin, hair = gf.hair, outfit = gf.outfit;
+          var s = "";
+          s += '<svg class="gfava" data-expr="' + gf.expr + '" viewBox="0 0 200 360" role="img" aria-label="' + esc(gf.name) + ', your companion">';
+          if (female) s += '<ellipse cx="100" cy="92" rx="41" ry="60" fill="' + hair + '"/>';
+          s += '<rect x="87" y="192" width="10" height="126" rx="5" fill="' + (female ? skin : "#33415c") + '"/>';
+          s += '<rect x="103" y="192" width="10" height="126" rx="5" fill="' + (female ? skin : "#33415c") + '"/>';
+          s += '<ellipse cx="90" cy="324" rx="12" ry="6" fill="#20232a"/><ellipse cx="110" cy="324" rx="12" ry="6" fill="#20232a"/>';
+          s += '<path d="M79 114 C65 132 61 152 63 178" stroke="' + skin + '" stroke-width="11" stroke-linecap="round" fill="none"/>';
+          s += '<g class="armR"><path d="M121 114 C135 132 139 152 137 178" stroke="' + skin + '" stroke-width="11" stroke-linecap="round" fill="none"/></g>';
+          if (female) {
+            s += '<path d="M79 106 L121 106 L141 200 L59 200 Z" fill="' + outfit + '"/>';
+            s += '<path d="M79 106 L121 106 L126 132 L74 132 Z" fill="rgba(255,255,255,0.18)"/>';
+            s += '<circle cx="100" cy="100" r="7" fill="#ffffff" opacity="0.85"/>';
+          } else {
+            s += '<rect x="75" y="104" width="50" height="66" rx="9" fill="' + outfit + '"/>';
+            s += '<rect x="77" y="168" width="46" height="30" rx="4" fill="#33415c"/>';
+          }
+          s += '<rect x="93" y="86" width="14" height="18" fill="' + skin + '"/>';
+          s += '<circle cx="100" cy="62" r="33" fill="' + skin + '"/>';
+          if (female) s += '<path d="M67 60 C68 36 82 24 100 24 C118 24 132 36 133 60 C124 46 114 40 100 40 C86 40 76 46 67 60 Z" fill="' + hair + '"/>';
+          else s += '<path d="M68 56 C70 36 84 27 100 27 C116 27 130 36 132 56 C122 45 112 41 100 41 C88 41 78 45 68 56 Z" fill="' + hair + '"/>';
+          s += '<ellipse cx="76" cy="76" rx="6.5" ry="3.6" fill="#f0a0a0" opacity="0.55"/><ellipse cx="124" cy="76" rx="6.5" ry="3.6" fill="#f0a0a0" opacity="0.55"/>';
+          s += '<g class="eye eye-normal"><ellipse cx="87" cy="64" rx="4.4" ry="6" fill="#26221f"/><ellipse cx="113" cy="64" rx="4.4" ry="6" fill="#26221f"/><circle cx="88.6" cy="61.6" r="1.5" fill="#ffffff"/><circle cx="114.6" cy="61.6" r="1.5" fill="#ffffff"/></g>';
+          s += '<g class="eye eye-look"><ellipse cx="90" cy="64" rx="4.4" ry="6" fill="#26221f"/><ellipse cx="116" cy="64" rx="4.4" ry="6" fill="#26221f"/><circle cx="91.6" cy="61.6" r="1.5" fill="#ffffff"/><circle cx="117.6" cy="61.6" r="1.5" fill="#ffffff"/></g>';
+          s += '<g class="eye eye-thinking"><ellipse cx="89" cy="61" rx="4.4" ry="5.6" fill="#26221f"/><ellipse cx="115" cy="61" rx="4.4" ry="5.6" fill="#26221f"/><path d="M79 50 q8 -4 15 -1 M106 49 q7 -3 15 1" stroke="#26221f" stroke-width="2" stroke-linecap="round" fill="none"/></g>';
+          s += '<g class="eye eye-happy"><path d="M79 66 q8 -9 16 0 M105 66 q8 -9 16 0" stroke="#26221f" stroke-width="3" stroke-linecap="round" fill="none"/></g>';
+          s += '<g class="eye eye-closed"><path d="M79 64 h16 M105 64 h16" stroke="#26221f" stroke-width="3" stroke-linecap="round"/></g>';
+          s += '<g class="eye eye-surprised"><circle cx="87" cy="63" r="6.4" fill="#26221f"/><circle cx="113" cy="63" r="6.4" fill="#26221f"/><circle cx="89" cy="60.6" r="2" fill="#ffffff"/><circle cx="115" cy="60.6" r="2" fill="#ffffff"/></g>';
+          s += '<g class="mouth mouth-neutral"><path d="M93 82 h14" stroke="#8a5a4a" stroke-width="2.6" stroke-linecap="round"/></g>';
+          s += '<g class="mouth mouth-smile"><path d="M91 79 q9 9 18 0" stroke="#8a5a4a" stroke-width="2.8" stroke-linecap="round" fill="none"/></g>';
+          s += '<g class="mouth mouth-open"><ellipse cx="100" cy="83" rx="5.5" ry="7.5" fill="#7c3a3a"/></g>';
+          s += '<g class="mouth mouth-o"><circle cx="100" cy="82" r="3.8" fill="#7c3a3a"/></g>';
+          s += '<g class="mouth mouth-shy"><path d="M94 80 q6 5 12 0" stroke="#8a5a4a" stroke-width="2.6" stroke-linecap="round" fill="none"/></g>';
+          s += "</svg>";
+          return s;
+        }
+        function gfRenderAvatar() {
+          var html = gfAvatarSVG();
+          $("gfAvatar").innerHTML = html;
+          $("gfPreview").innerHTML = html;
+          $("gfNameLabel").textContent = gf.name;
+        }
+        function gfSetMood(key, holdMs) {
+          var m = GF_MOODS[key] || GF_MOODS.neutral;
+          gf.expr = m[1];
+          $("gfFeel").textContent = "FEELING: " + m[0];
+          document.querySelectorAll(".gfava").forEach(function (el) { el.setAttribute("data-expr", gf.expr); });
+          if (holdMs) gf.holdUntil = Date.now() + holdMs;
+        }
+        function gfReact(mood, holdMs) { if (gf.on) gfSetMood(mood, holdMs || 3500); }
+        function gfUpdateUseDesc() {
+          $("gfUseDesc").textContent = (gf.gender === "female" ? "She" : "He") + " appears in every picture and video you generate.";
+        }
+        function gfSwatches(id, colors, key) {
+          var box = $(id);
+          box.innerHTML = "";
+          colors.forEach(function (c) {
+            var b = document.createElement("button");
+            b.type = "button"; b.className = "swatch"; b.style.background = c;
+            b.setAttribute("aria-pressed", gf[key] === c ? "true" : "false");
+            b.setAttribute("aria-label", key + " color " + c);
+            b.addEventListener("click", function () {
+              gf[key] = c;
+              box.querySelectorAll(".swatch").forEach(function (x) { x.setAttribute("aria-pressed", x === b ? "true" : "false"); });
+              gfRenderAvatar();
+            });
+            box.appendChild(b);
+          });
+        }
+        document.querySelectorAll("#gfGenderChips .chip").forEach(function (b) {
+          b.addEventListener("click", function () {
+            gf.gender = b.getAttribute("data-gender");
+            document.querySelectorAll("#gfGenderChips .chip").forEach(function (x) { x.setAttribute("aria-pressed", x === b ? "true" : "false"); });
+            gfRenderAvatar(); gfUpdateUseDesc();
+          });
+        });
+        document.querySelectorAll("#gfMoodChips .chip").forEach(function (b) {
+          b.addEventListener("click", function () {
+            gf.personality = b.getAttribute("data-mood");
+            document.querySelectorAll("#gfMoodChips .chip").forEach(function (x) { x.setAttribute("aria-pressed", x === b ? "true" : "false"); });
+          });
+        });
+        $("gfName").addEventListener("input", function () {
+          gf.name = this.value.trim() || "Mia";
+          $("gfNameLabel").textContent = gf.name;
+          gfRenderAvatar();
+        });
+        $("gfUseSwitch").addEventListener("click", function () {
+          gf.useInGen = !gf.useInGen;
+          this.setAttribute("aria-checked", gf.useInGen ? "true" : "false");
+        });
+        $("gfSwitch").addEventListener("click", function () {
+          gf.on = !gf.on;
+          this.setAttribute("aria-checked", gf.on ? "true" : "false");
+          $("gfSetup").hidden = !gf.on;
+          $("gfStage").hidden = !gf.on;
+          if (gf.on) {
+            gfRenderAvatar();
+            gfSetMood("happy", 3000);
+            if (!gf.greeted) {
+              gf.greeted = true;
+              var greetings = {
+                sweet: "Hi Dex, I'm " + gf.name + ". I'm right here with you — ask me for a picture, a video, or a song, and watch my face while we chat.",
+                playful: "Hey Dex! " + gf.name + " here, and I'm full of energy. Want a picture, a video, or a song? I might even star in it myself.",
+                calm: "Hello Dex, I'm " + gf.name + ". Take your time — when you're ready, ask me for a picture, a video, or a song.",
+                bold: "Dex. I'm " + gf.name + ", and I'm not going anywhere. Tell me what to create — a picture, a video, a song — and let's get to it."
+              };
+              addAssistantText(greetings[gf.personality] || greetings.sweet);
+            }
+            scrollThread();
+          }
+        });
+        /* idle life: random little actions and expression changes while chatting */
+        var GF_ACTIONS = [
+          { mood: "happy", cls: "" },
+          { mood: "smile", cls: "act-wave" },
+          { mood: "thinking", cls: "" },
+          { mood: "curious", cls: "" },
+          { mood: "shy", cls: "act-sway" },
+          { mood: "excited", cls: "act-bounce" },
+          { mood: "surprised", cls: "" },
+          { mood: "neutral", cls: "" }
+        ];
+        setInterval(function () {
+          if (!gf.on || document.hidden) return;
+          var now = Date.now();
+          if (now < gf.holdUntil || now < gf.actionUntil) return;
+          if (job && job.running) return;
+          var stage = $("gfStage");
+          if (gf.expr !== "neutral" && Math.random() < 0.45) {
+            stage.className = "gfstage";
+            gfSetMood("neutral");
+            gf.actionUntil = now + 2200;
+            return;
+          }
+          var a = GF_ACTIONS[Math.floor(Math.random() * GF_ACTIONS.length)];
+          stage.className = "gfstage" + (a.cls ? " " + a.cls : "");
+          gfSetMood(a.mood);
+          gf.actionUntil = now + 2600;
+        }, 1400);
+        setInterval(function () {
+          if (!gf.on || document.hidden) return;
+          var svg = document.querySelector("#gfAvatar .gfava");
+          if (!svg) return;
+          svg.classList.add("blink");
+          setTimeout(function () { svg.classList.remove("blink"); }, 160);
+        }, 3400);
+        /* tap-to-speak: voice input into the same chat (typing stays available below) */
+        var gfRecog = null, gfListening = false;
+        function gfVoiceReset() {
+          gfListening = false;
+          $("gfVoiceBtn").classList.remove("listening");
+          $("gfVoiceHint").textContent = "Tap to speak — or type below";
+        }
+        $("gfVoiceBtn").addEventListener("click", function () {
+          var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+          if (!SR) { $("gfVoiceHint").textContent = "Voice input isn't supported in this browser — typing below works."; return; }
+          if (gfListening && gfRecog) { try { gfRecog.stop(); } catch (e) {} return; }
+          try {
+            gfRecog = new SR();
+            gfRecog.lang = currentLang || "en";
+            gfRecog.interimResults = false;
+            gfRecog.maxAlternatives = 1;
+            gfRecog.onresult = function (e) {
+              var txt = e.results[0][0].transcript;
+              if (txt) { input.value = txt; autoGrow(); $("composerForm").requestSubmit(); }
+            };
+            gfRecog.onend = gfVoiceReset;
+            gfRecog.onerror = gfVoiceReset;
+            gfRecog.start();
+            gfListening = true;
+            $("gfVoiceBtn").classList.add("listening");
+            $("gfVoiceHint").textContent = "Listening… tap again to stop";
+            gfSetMood("listening", 3000);
+          } catch (e) { gfVoiceReset(); }
+        });
+
+        /* ---------- init ---------- */
+        renderModelChips();
+        renderModelList();
+        renderRefs();
+        updateSegPreview();
+        updateModelChip("video");
+        updateMemoryStatus();
+        gfSwatches("gfHairSwatches", GF_HAIRS, "hair");
+        gfSwatches("gfOutfitSwatches", GF_OUTFITS, "outfit");
+        gfSwatches("gfSkinSwatches", GF_SKINS, "skin");
+        gfRenderAvatar();
+        gfUpdateUseDesc();
+        autoGrow();
+      })();
+    </script>
+  </body>
+</html>
